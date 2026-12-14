@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Brain, ChevronsDownUp, ChevronsUpDown, FileText, FolderOpen, Globe, Hand, SquareTerminal, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Brain, Check, ChevronsDownUp, ChevronsUpDown, Copy, FileText, FolderOpen, Globe, Hand, SquareTerminal, X } from 'lucide-react'
 import { runStatus, type AgentInfo, type Run } from '../../../shared/types'
+import { answersText } from '../../../shared/answers'
 import { totalUsage } from '../../../shared/usage'
 import { api, errorMessage, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel } from './AdminPanel'
@@ -21,10 +22,25 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
   // opened or closed yourself stays that way, and one that waits for you is always open.
   const [manual, setManual] = useState<Record<string, boolean>>({})
   const [reportsError, setReportsError] = useState<string | null>(null)
+  // Every answer under its model's name, as one text to copy and paste elsewhere.
+  const [showAnswers, setShowAnswers] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const answers = useMemo(() => (showAnswers ? answersText(run) : ''), [showAnswers, run])
   useEffect(() => {
     setManual({})
     setReportsError(null)
+    setShowAnswers(false)
+    setCopied(false)
   }, [run.id])
+  const copyAnswers = async () => {
+    try {
+      await navigator.clipboard.writeText(answers)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch (err) {
+      setReportsError(errorMessage(err))
+    }
+  }
   const savedReports = run.panel.filter((id) => run.agents[id]?.reportFile).length
   // A pane that answered folds away, so a report that could not be saved is said here too.
   const unsaved = run.panel.filter((id) => run.agents[id]?.reportError)
@@ -111,6 +127,17 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           )}
         </span>
         <span className="spacer" />
+        {answered > 0 && (
+          <button
+            className="btn ghost small"
+            aria-expanded={showAnswers}
+            title="Every answer as one text to copy and paste: each under its model's name, word for word"
+            onClick={() => setShowAnswers((v) => !v)}
+          >
+            <Copy size={13} />
+            Copy answers
+          </button>
+        )}
         {savedReports > 0 && (
           <button
             className="btn ghost small"
@@ -140,6 +167,26 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           {allCollapsed ? 'Expand all' : 'Collapse all'}
         </button>
       </div>
+
+      {showAnswers && answered > 0 && (
+        <div className="answers-copy">
+          <div className="answers-copy-head">
+            <span className="section-note">
+              {answered === 1 ? 'The answer' : answered === 2 ? 'Both answers' : `All ${answered} answers`}, word for word, under {answered === 1 ? "its model's name" : "each model's name"}.
+              {live && ' Answers still to come are added as they arrive.'}
+            </span>
+            <span className="spacer" />
+            <button className="btn small" onClick={() => void copyAnswers()}>
+              {copied ? <Check size={13} /> : <Copy size={13} />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button className="icon-btn" title="Close" onClick={() => setShowAnswers(false)}>
+              <X size={14} />
+            </button>
+          </div>
+          <textarea readOnly value={answers} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      )}
 
       {(reportsError || unsaved.length > 0) && (
         <div className="error-box">

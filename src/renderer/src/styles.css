@@ -1592,6 +1592,41 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* The panel's answers as one text to copy: a sheet above the panes, with the text in a recess. */
+.answers-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-m);
+  background: var(--sheet);
+  box-shadow: var(--rim), var(--edge), var(--shadow-control);
+}
+
+.answers-copy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding-left: 2px;
+}
+
+.answers-copy textarea {
+  width: 100%;
+  height: 220px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--radius-s);
+  outline: none;
+  resize: vertical;
+  background: var(--well);
+  box-shadow: inset 0 0.5px 1.5px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+  font: 12px/1.55 var(--mono);
+  user-select: text;
+}
+
 /* An agent is waiting on a trust or permission prompt. */
 .attention-banner {
   display: flex;
