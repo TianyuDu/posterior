@@ -393,3 +393,7 @@ The owner asked that, for some panels, each panelist write out a detailed report
 ## #96 A copy-ready text of every answer (done, 2026-12-13)
 
 After #95 the owner asked for a text field with every panelist's answer ready to copy and paste, each one as the model's name, "says", and the answer word for word. **Copy answers**, above the panes, opens that text in a read-only field with a Copy button: the model's name as its CLI reported it, then the effort, then "says:" and the answer on the lines below, so an answer that opens with a heading keeps its form; the owner's example had the answer on the same line as "says", and asked on 2026-12-14 they chose to keep it on its own line. Checked offline and in a hidden copy on saved stand-in panels, with the clipboard replaced by a recorder; not tried with real model names.
+
+## #97 A GitHub issue for Copy answers (done, 2026-12-14)
+
+The owner asked whether #96 had been tested and for a feature issue to be opened for it. It was tested offline and in a hidden copy with stand-in agents only. The repository's first GitHub issue now tracks it: https://github.com/TianyuDu/posterior/issues/1, labelled enhancement, with the feature, what was tested, and what is still to check (a live panel with real model names, the real clipboard, a panel still running, the look on screen). GitHub numbers its issues apart from this file, so its 1 is not #1 here. No code change.
