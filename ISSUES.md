@@ -397,3 +397,7 @@ After #95 the owner asked for a text field with every panelist's answer ready to
 ## #97 A GitHub issue for Copy answers (done, 2026-12-14)
 
 The owner asked whether #96 had been tested and for a feature issue to be opened for it. It was tested offline and in a hidden copy with stand-in agents only. The repository's first GitHub issue now tracks it: https://github.com/TianyuDu/posterior/issues/1, labelled enhancement, with the feature, what was tested, and what is still to check (a live panel with real model names, the real clipboard, a panel still running, the look on screen). GitHub numbers its issues apart from this file, so its 1 is not #1 here. No code change.
+
+## #98 Tell the user when a new release is out (in progress, 2026-12-14)
+
+The owner asked whether the app can prompt its user to update whenever there is a new release. It can ask GitHub for the list of releases and show a notice in the window with a button that opens the download; installing the update by itself would need a build signed with an Apple Developer ID, which the ad-hoc signed download is not.
