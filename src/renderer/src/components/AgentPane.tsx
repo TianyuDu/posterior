@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleStop,
+  FileCheck,
   FileText,
   Hand,
   Link,
@@ -49,6 +50,24 @@ interface Props {
 /** A folded pane opens from anywhere on its header, except on the header's own buttons. */
 function headClick(e: MouseEvent<HTMLElement>, onToggle: () => void) {
   if (!(e.target as HTMLElement).closest('button')) onToggle()
+}
+
+/** A panel that saves reports: the seat's file, one click from Finder. */
+function ReportButton({ run, seatId, onError }: { run: Run; seatId: string; onError(message: string | null): void }) {
+  const file = run.agents[seatId]?.reportFile
+  if (!file) return null
+  return (
+    <button
+      className="icon-btn pane-report"
+      title={`Report saved as ${file.split('/').pop()}. Click to show it in Finder.`}
+      onClick={() => {
+        onError(null)
+        api.revealReports(run.id, seatId).catch((err) => onError(errorMessage(err)))
+      }}
+    >
+      <FileCheck size={14} />
+    </button>
+  )
 }
 
 function CollapseButton({ collapsed, onToggle }: { collapsed: boolean; onToggle(): void }) {
@@ -153,6 +172,7 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
             </button>
           </div>
         )}
+        <ReportButton run={run} seatId={seatId} onError={setActionError} />
         {alive ? (
           <button
             className="icon-btn"
@@ -176,7 +196,9 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
       {!collapsed && (
         <>
 
-      {(agent.error || actionError) && <div className="error-box pane-error">{actionError ?? agent.error}</div>}
+      {(agent.error || actionError || agent.reportError) && (
+        <div className="error-box pane-error">{actionError ?? agent.error ?? agent.reportError}</div>
+      )}
 
       <div className={`pane-body ${showTerminal ? 'terminal-body' : ''}`}>
         {showTerminal ? (
@@ -204,6 +226,7 @@ function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
   const agent = run.agents[seatId]
   const meta = seatInfo(run, seatId)
   const [showActivity, setShowActivity] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const bodyRef = useStickToBottom<HTMLDivElement>(`${agent?.text.length}:${agent?.status}`)
   if (!agent) return null
 
@@ -241,6 +264,7 @@ function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
         )}
         <StatusPill status={agent.status} />
         {time && <span className="timer">{time}</span>}
+        <ReportButton run={run} seatId={seatId} onError={setActionError} />
         {live && (
           <button className="icon-btn" title="Stop this agent" onClick={() => void api.stopAgent(run.id, seatId)}>
             <CircleStop size={15} />
@@ -272,6 +296,7 @@ function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
 
       <div className="pane-body" ref={bodyRef}>
         {agent.error && <div className="error-box">{agent.error}</div>}
+        {(actionError || agent.reportError) && <div className="error-box">{actionError ?? agent.reportError}</div>}
         {agent.text ? (
           <Markdown text={agent.text} className={live ? 'streaming' : undefined} />
         ) : live ? (

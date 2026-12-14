@@ -26,6 +26,20 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
   const setAgent = (id: AgentId, patch: Partial<AgentSettings>) =>
     setDraft((d) => ({ ...d, agents: { ...d.agents, [id]: { ...d.agents[id], ...patch } } }))
 
+  const chooseReportsFolder = async () => {
+    setError(null)
+    try {
+      const chosen = await api.chooseReportsFolder(draft.reportsFolder || undefined)
+      if (chosen) setDraft((d) => ({ ...d, reportsFolder: chosen }))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+  const showReportsFolder = () => {
+    setError(null)
+    api.revealReports(undefined, undefined, draft.reportsFolder || undefined).catch((err) => setError(errorMessage(err)))
+  }
+
   const save = async () => {
     setSaving(true)
     setError(null)
@@ -194,6 +208,49 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
               />
               Ask agents for a ranked list (gives the matrix its ranks)
             </label>
+          </div>
+
+          <h3 className="section-title">Reports</h3>
+          <p className="muted small">
+            With reports on, each agent is asked for a detailed report in place of a short answer, and Posterior saves
+            each one as a Markdown file: a folder per panel, a file per agent. The agents themselves write no files.
+            Deleting a panel leaves its reports where they are.
+          </p>
+          <div className="reports-settings">
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={draft.reports}
+                onChange={(e) => setDraft((d) => ({ ...d, reports: e.target.checked }))}
+              />
+              Start new panels with reports on
+            </label>
+            <div className="reports-folder">
+              <span className="field-label">Reports folder</span>
+              <div className="reports-folder-row">
+                <input
+                  readOnly
+                  value={draft.reportsFolder}
+                  placeholder="In Posterior's own data folder"
+                  title={draft.reportsFolder || "The reports folder inside Posterior's data folder"}
+                />
+                <button className="btn small" onClick={() => void chooseReportsFolder()}>
+                  Choose…
+                </button>
+                {draft.reportsFolder && (
+                  <button
+                    className="btn small ghost"
+                    title="Save reports in Posterior's own data folder again"
+                    onClick={() => setDraft((d) => ({ ...d, reportsFolder: '' }))}
+                  >
+                    Reset
+                  </button>
+                )}
+                <button className="btn small ghost" title="Show the reports folder in Finder" onClick={showReportsFolder}>
+                  <FolderOpen size={13} /> Show
+                </button>
+              </div>
+            </div>
           </div>
           {error && <div className="error-box">{error}</div>}
         </div>

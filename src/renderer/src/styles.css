@@ -3302,6 +3302,41 @@ table.matrix {
   align-items: end;
 }
 
+/* Reports: a switch, then the folder with its buttons on one line. */
+.reports-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.reports-settings .check-inline {
+  min-height: 28px;
+}
+
+.reports-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reports-folder .field-label {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.reports-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reports-folder-row input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
 /* ------------------------------------------------------------ minimal view
    A toolbar switch (⇧⌘M). What sits at the right of each header (status words,
    timers, labels, switches, buttons) steps back until the pointer or the keyboard

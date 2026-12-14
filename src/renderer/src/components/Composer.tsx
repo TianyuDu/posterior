@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowUp, Brain, ChevronDown, ClipboardList, FolderOpen, Globe, Layers, LoaderCircle, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import type { AgentId, AgentInfo, SeatSpec, Settings, StartRunInput } from '../../../shared/types'
 import { AGENT_META, api, errorMessage } from '../lib'
 import { Logo } from './Logo'
@@ -62,6 +62,7 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
   })
   // Kept with the settings, like the run mode, so the choice comes back with the next panel.
   const research = settings.research
+  const reports = settings.reports
   const [folder, setFolder] = useState<string>(() => {
     const saved = loadSaved().folder
     return typeof saved === 'string' ? saved : ''
@@ -98,7 +99,7 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
     setBusy(true)
     setError(null)
     try {
-      await onStart({ question: question.trim(), seats: activeSeats, research, admin, mode, folder: folder || undefined })
+      await onStart({ question: question.trim(), seats: activeSeats, research, admin, mode, folder: folder || undefined, reports })
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
@@ -274,6 +275,18 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
                 </button>
               )}
             </div>
+            <button
+              className={`toggle-chip ${reports ? 'on' : ''}`}
+              onClick={() => onSettingsChange({ ...settings, reports: !reports })}
+              title={
+                reports
+                  ? `Reports on: each agent is asked for a detailed report, and Posterior saves each one as a Markdown file in ${settings.reportsFolder || 'its reports folder'} (change it in Settings). The agents themselves write no files. Click to turn off.`
+                  : 'Reports off: the answers stay in the app. Click to ask each agent for a detailed report and have each one saved as a Markdown file.'
+              }
+            >
+              <FileText size={14} />
+              {reports ? 'Reports on' : 'Reports off'}
+            </button>
             <div className="seat-wrap">
               <button
                 className={`admin-chip ${adminOk ? '' : 'unavailable'}`}

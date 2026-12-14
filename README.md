@@ -117,6 +117,7 @@ Everything is on the main panel:
 - **Terminals / Background.** How the agents run (see below). Terminals is the default.
 - **Knowledge / Research.** Answer from what the models know, or let them search the web and cite sources.
 - **Folder.** By default the agents see none of your files. Choose a folder to ask about a project: the panelists then run in that folder and may read its files, without changing them (see Safety). Click the × on the chip to go back to no folder.
+- **Reports.** Off by default. Turn it on when you want each panelist's work as a document: every agent is then asked for a detailed report in place of a short answer, and Posterior saves each one as a Markdown file, in a folder per panel with a file per agent (`claude-opus-high.md`, `codex.md`). Each file opens with the question, the agent and the date, then the answer as the agent wrote it. The pane's file button and **Show reports** find them in Finder. Reports go to `reports/` in the app's data folder, or to the folder you choose under Settings → Reports. The administrator reads the same answers, so the summary and the matrix work as usual.
 - **Administrator.** Which agent, model and effort writes the summary and the matrix.
 
 | CLI | Model flag | Effort |
@@ -141,7 +142,7 @@ Terminals stay open after a panel, so you can follow up with any agent. They clo
 
 **Minimal view.** The eye button at the right of the toolbar (⇧⌘M) hides what sits at the right of each header: status words, timers, labels, switches and buttons. Point at a header to bring its details back. Agents that wait for you and failures stay visible.
 
-Runs are saved as JSON in `~/Library/Application Support/Posterior/runs/` (File → Show Runs Folder). A Mac that ran the app under its former name, Consensus, keeps its data in the folder with that name.
+Runs are saved as JSON in `~/Library/Application Support/Posterior/runs/` (File → Show Runs Folder). Reports, for the panels that save them, are Markdown files in the reports folder (File → Show Reports Folder); deleting a panel leaves its reports where they are. A Mac that ran the app under its former name, Consensus, keeps its data in the folder with that name.
 
 ## Plan usage
 
@@ -188,6 +189,7 @@ Distributing Posterior to others as a product raises further questions (for exam
 - **Kimi in terminals:** interactive Kimi (2.8) ignores agent profiles, so it starts with its usual tools. It runs in its "manual" permission mode, though: anything beyond reading asks for your approval in its terminal, and the prompt tells it not to use tools in knowledge mode.
 - **Kimi in the background:** a custom agent file (`--agent-file`) whose `tools` allowlist is empty, or only `WebSearch, FetchURL` in research mode. Kimi rejects any tool call that isn't on the list.
 - When a CLI waits for you (a trust or permission prompt), its pane shows a pulsing badge.
+- **Reports** are written by the app, not by the agents: a panel with reports on gives its agents no extra tools and no way to write files. The app writes only into the reports folder, which is its own unless you choose another in Settings.
 
 ## Known limitations
 
@@ -218,6 +220,7 @@ src/main/          Electron main process
   models.ts        model and effort lists from each CLI's local config
   orchestrator.ts  fan-out, seats, stop, administrator
   prompts.ts       panelist prompt, administrator prompt + JSON schema
+  reports.ts       names and writes the panelists' report files
   env.ts           login-shell PATH, strips nested Claude Code session vars
   devWindow.ts     in development, how the window was left, for the dev server's next restart
   store.ts         runs + settings on disk

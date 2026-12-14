@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Brain, ChevronsDownUp, ChevronsUpDown, FolderOpen, Globe, Hand, SquareTerminal, X } from 'lucide-react'
+import { Brain, ChevronsDownUp, ChevronsUpDown, FileText, FolderOpen, Globe, Hand, SquareTerminal, X } from 'lucide-react'
 import { runStatus, type AgentInfo, type Run } from '../../../shared/types'
 import { totalUsage } from '../../../shared/usage'
-import { api, seatInfo, timeAgo, useNow } from '../lib'
+import { api, errorMessage, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel } from './AdminPanel'
 import { AgentPane } from './AgentPane'
 import { usageDetails, usageLabel } from './Usage'
@@ -20,7 +20,18 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
   // Panes fold away once the panel has finished, so the summary comes first. A pane you
   // opened or closed yourself stays that way, and one that waits for you is always open.
   const [manual, setManual] = useState<Record<string, boolean>>({})
-  useEffect(() => setManual({}), [run.id])
+  const [reportsError, setReportsError] = useState<string | null>(null)
+  useEffect(() => {
+    setManual({})
+    setReportsError(null)
+  }, [run.id])
+  const savedReports = run.panel.filter((id) => run.agents[id]?.reportFile).length
+  // A pane that answered folds away, so a report that could not be saved is said here too.
+  const unsaved = run.panel.filter((id) => run.agents[id]?.reportError)
+  const showReports = () => {
+    setReportsError(null)
+    api.revealReports(run.id).catch((err) => setReportsError(errorMessage(err)))
+  }
   const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
   const isCollapsed = (seatId: string) =>
     !waitsForYou(seatId) && (manual[seatId] ?? (!live && run.agents[seatId]?.status === 'done'))
@@ -63,6 +74,12 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
               {run.folder.split('/').filter(Boolean).pop()}
             </span>
           )}
+          {run.reportsDir && (
+            <span className="meta-chip" title={`Each agent was asked for a detailed report, saved in ${run.reportsDir}`}>
+              <FileText size={12} />
+              Detailed reports
+            </span>
+          )}
           <span className="meta-chip">{timeAgo(run.createdAt, Date.now())}</span>
         </div>
       </header>
@@ -94,6 +111,16 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           )}
         </span>
         <span className="spacer" />
+        {savedReports > 0 && (
+          <button
+            className="btn ghost small"
+            title={`${savedReports === 1 ? 'The report is' : `The ${savedReports} reports are`} saved in ${run.reportsDir}. Click to show the folder in Finder.`}
+            onClick={showReports}
+          >
+            <FolderOpen size={13} />
+            Show reports
+          </button>
+        )}
         {openTerminals > 0 && !live && (
           <button
             className="btn ghost small"
@@ -113,6 +140,13 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           {allCollapsed ? 'Expand all' : 'Collapse all'}
         </button>
       </div>
+
+      {(reportsError || unsaved.length > 0) && (
+        <div className="error-box">
+          {reportsError ??
+            `${unsaved.length === 1 ? `${seatInfo(run, unsaved[0]).full}'s report was not saved; its answer is` : `${unsaved.length} reports were not saved; the answers are`} still here. ${run.agents[unsaved[0]]!.reportError} Check the reports folder in Settings.`}
+        </div>
+      )}
 
       <div className={`panes ${terminalMode ? 'panes-terminal' : ''} ${allCollapsed ? 'all-collapsed' : ''}`}>
         {run.panel.map((seatId) => (

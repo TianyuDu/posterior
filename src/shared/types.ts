@@ -78,6 +78,10 @@ export interface Settings {
   askForRanking: boolean
   timeoutMinutes: number
   runMode: RunMode
+  /** Ask the panelists of a new panel for a detailed report, and save each one as a file. */
+  reports: boolean
+  /** Absolute path of the folder the reports are saved in. '' = the app's own reports folder. */
+  reportsFolder: string
 }
 
 export type AgentStatus = 'queued' | 'running' | 'done' | 'error' | 'stopped'
@@ -137,6 +141,10 @@ export interface AgentRun {
   waitsFor?: string | null
   /** Terminal mode: the CLI's own session, so the conversation can be reopened. */
   session?: { id: string; cwd: string } | null
+  /** A panel that saves reports: the file this seat's answer was saved as. */
+  reportFile?: string | null
+  /** A panel that saves reports: why this seat's answer could not be saved. */
+  reportError?: string | null
 }
 
 export interface MatrixPosition {
@@ -208,6 +216,11 @@ export interface Run {
   mode?: RunMode
   /** The folder the panelists ran in and could read. None: each ran in an empty folder of the app's. */
   folder?: string
+  /**
+   * The panelists were asked for a detailed report, and each answer is saved as a
+   * Markdown file in this folder. None: the answers stay in the app.
+   */
+  reportsDir?: string
   /** Seat ids, in display order. */
   panel: string[]
   /** Seat id -> what it runs. Runs saved before seats existed have none: their seat ids are agent ids. */
@@ -267,6 +280,8 @@ export interface StartRunInput {
   mode: RunMode
   /** Absolute path of a folder for the panelists to run in and read ('' or missing: none). */
   folder?: string
+  /** Ask the panelists for a detailed report, and save each one as a file in the reports folder. */
+  reports?: boolean
 }
 
 export type MenuAction = 'new' | 'settings'
@@ -285,6 +300,13 @@ export interface PosteriorApi {
   revealRunsFolder(): Promise<void>
   /** Ask the user for a folder with the system's dialog. null: cancelled. */
   chooseFolder(current?: string): Promise<string | null>
+  /** Ask the user for the folder reports are saved in. null: cancelled. */
+  chooseReportsFolder(current?: string): Promise<string | null>
+  /**
+   * Show saved reports in Finder: one seat's file, a run's folder, or, with no run,
+   * the folder all reports go to (`folder`: the one being chosen in Settings, not yet saved).
+   */
+  revealReports(runId?: string, seatId?: string, folder?: string): Promise<void>
   /** Plan usage per installed agent CLI (Kimi's is fetched live; refresh skips the short cache). */
   getQuotas(refresh?: boolean): Promise<AgentQuota[]>
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */

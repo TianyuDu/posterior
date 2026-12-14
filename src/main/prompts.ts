@@ -1,17 +1,34 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
 import type { AdminReport, ConsensusRating, EstimateQuantity, MatrixFactor } from '../shared/types'
 
-/** The question each panelist receives. Only the format is fixed, never the content. */
-export function panelistPrompt(question: string, research: boolean, askForRanking: boolean, inFolder = false): string {
+/**
+ * The question each panelist receives. Only the format is fixed, never the content.
+ * `report`: the answer is saved as a file (see reports.ts), so it is asked for at full length.
+ */
+export function panelistPrompt(
+  question: string,
+  research: boolean,
+  askForRanking: boolean,
+  inFolder = false,
+  report = false
+): string {
   const guidance: string[] = []
   if (inFolder) {
     guidance.push(
       'You are running in the folder this question is about. Look at its files as needed to answer: you may list, read and search them, with read-only commands if that is how you read files. Do not change, create or delete anything, and do not run anything else.'
     )
   }
+  if (report) {
+    // The app saves the reply; the agent has no way to write a file, and must not look for one.
+    guidance.push(
+      'Write your answer as a detailed report that can be read on its own: it will be saved as a document. Open with a short summary of your answer, then set out your reasoning at full length, with the evidence and the assumptions behind each point. Do not create or save any file yourself: your reply is the report.'
+    )
+  }
   if (askForRanking) {
     guidance.push(
-      'If the question involves several factors, options or considerations, present them as a numbered list ordered from most to least important, with a short explanation for each, then add any important caveats.'
+      report
+        ? 'If the question involves several factors, options or considerations, present them near the top as a numbered list ordered from most to least important, with a short explanation for each. Treat each in detail in the sections that follow, then add any important caveats.'
+        : 'If the question involves several factors, options or considerations, present them as a numbered list ordered from most to least important, with a short explanation for each, then add any important caveats.'
     )
   }
   // Read by the app as an 80% range (see src/shared/estimates.ts).

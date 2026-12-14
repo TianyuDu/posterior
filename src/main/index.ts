@@ -31,6 +31,7 @@ import { agentEnv, commandVersion, which } from './env'
 import { Orchestrator } from './orchestrator'
 import { formerDataFolder, settleInterrupted, Store } from './store'
 import { modelCatalog, validEffort, validModel, agyCatalog } from './models'
+import { reportsRoot } from './reports'
 import { claudeAccount, claudeQuota, claudeStatusLineSettings, codexAccount, codexQuota, kimiQuota, type AccountInfo } from './quota'
 import { TerminalManager } from './terminals'
 import { backfillUsage } from './transcripts'
@@ -77,7 +78,16 @@ function defaultSettings(): Settings {
   for (const id of AGENT_IDS) {
     agents[id] = { enabled: id === 'claude' || id === 'codex', model: '', binPath: '', extraArgs: '' }
   }
-  return { agents, adminAgent: 'claude', research: false, askForRanking: true, timeoutMinutes: 15, runMode: 'terminal' }
+  return {
+    agents,
+    adminAgent: 'claude',
+    research: false,
+    askForRanking: true,
+    timeoutMinutes: 15,
+    runMode: 'terminal',
+    reports: false,
+    reportsFolder: ''
+  }
 }
 
 function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings {
@@ -100,8 +110,51 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     research: typeof input.research === 'boolean' ? input.research : base.research,
     askForRanking: typeof input.askForRanking === 'boolean' ? input.askForRanking : base.askForRanking,
     timeoutMinutes: Number.isFinite(timeout) ? Math.min(120, Math.max(1, Math.round(timeout))) : base.timeoutMinutes,
-    runMode: (['terminal', 'headless'] as RunMode[]).includes(input.runMode as RunMode) ? (input.runMode as RunMode) : base.runMode
+    runMode: (['terminal', 'headless'] as RunMode[]).includes(input.runMode as RunMode) ? (input.runMode as RunMode) : base.runMode,
+    reports: typeof input.reports === 'boolean' ? input.reports : base.reports,
+    reportsFolder: reportsFolderOf(input.reportsFolder)
   }
+}
+
+/** The reports folder as given in Settings: an absolute path, or '' for the app's own. */
+function reportsFolderOf(value: unknown): string {
+  const folder = typeof value === 'string' ? value.trim() : ''
+  return folder && path.isAbsolute(folder) && folder.length < 2000 ? path.normalize(folder) : ''
+}
+
+/** The folder reports are saved in now. */
+function reportsDir(): string {
+  return reportsRoot(settings.reportsFolder, app.getPath('userData'))
+}
+
+/**
+ * Show saved reports in Finder: a seat's file, a run's folder, or the folder all
+ * reports go to. The paths come from the saved run and the settings; the one
+ * path the window may give is the folder being chosen in Settings.
+ */
+async function revealReports(runId: unknown, key: unknown, folder: unknown): Promise<void> {
+  if (runId === undefined || runId === null) {
+    const root = reportsFolderOf(folder) || reportsDir()
+    // The app's own folder is made on demand; a chosen one that has gone is reported, not made.
+    if (root === reportsRoot('', app.getPath('userData'))) fs.mkdirSync(root, { recursive: true })
+    if (!fs.existsSync(root)) throw new Error(`The reports folder ${root} isn't there. Choose another one in Settings.`)
+    const failed = await shell.openPath(root)
+    if (failed) throw new Error(failed)
+    return
+  }
+  const run = await loadRun(assertRunId(runId))
+  if (!run?.reportsDir) throw new Error('This panel saved no reports.')
+  const file = key === undefined || key === null ? null : (run.agents[assertSeatKey(key)]?.reportFile ?? null)
+  if (file && fs.existsSync(file)) {
+    shell.showItemInFolder(file)
+    return
+  }
+  if (!fs.existsSync(run.reportsDir)) {
+    throw new Error(`The reports are no longer in ${run.reportsDir}. They may have been moved or deleted.`)
+  }
+  if (file) throw new Error(`The report is no longer at ${file}. It may have been moved or deleted.`)
+  const failed = await shell.openPath(run.reportsDir)
+  if (failed) throw new Error(failed)
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +324,10 @@ function buildMenu(): void {
           label: 'Show Runs Folder',
           click: () => void shell.openPath(store.runsDir)
         },
+        {
+          label: 'Show Reports Folder',
+          click: () => void revealReports(undefined, undefined, undefined).catch((err) => dialog.showErrorBox('Reports folder', (err as Error).message))
+        },
         { type: 'separator' },
         { role: 'close' }
       ]
@@ -437,6 +494,17 @@ function registerIpc(): void {
     const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
   })
+  ipcMain.handle('reports:choose', async (_e, current?: unknown) => {
+    const options = {
+      title: 'Choose the folder reports are saved in',
+      buttonLabel: 'Choose',
+      defaultPath: reportsFolderOf(current) || undefined,
+      properties: ['openDirectory' as const, 'createDirectory' as const]
+    }
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
+  })
+  ipcMain.handle('reports:reveal', (_e, runId?: unknown, key?: unknown, folder?: unknown) => revealReports(runId, key, folder))
   ipcMain.handle('quota:get', (_e, refresh?: boolean) => readQuotas(!!refresh))
   ipcMain.handle('run:start', (_e, input: StartRunInput) =>
     orchestrator.start({
@@ -445,7 +513,8 @@ function registerIpc(): void {
       research: !!input?.research,
       admin: assertSeat(input?.admin),
       mode: input?.mode === 'headless' ? 'headless' : 'terminal',
-      folder: assertFolder(input?.folder)
+      folder: assertFolder(input?.folder),
+      reports: !!input?.reports
     })
   )
   ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown) =>
@@ -486,6 +555,7 @@ app.whenReady().then(() => {
     tempRoot: path.join(app.getPath('temp'), 'posterior-runs'),
     workspaceRoot: path.join(app.getPath('userData'), 'workspaces'),
     terminals,
+    reportsRoot: reportsDir,
     claudeSettings: () => claudeStatusLineSettings(path.join(app.getPath('userData'), 'quota')),
     settings: () => settings,
     resolveBin,

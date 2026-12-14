@@ -30,6 +30,7 @@ import { agentEnv, splitArgs } from './env'
 import { modelCatalog } from './models'
 import { startProcess, type ProcessHandle, type ProcessResult } from './process'
 import { ADMIN_SCHEMA, adminPrompt, normalizeReport, panelistPrompt } from './prompts'
+import { reportDocument, reportFileName, runReportsDir, writeReport } from './reports'
 import { settleInterrupted, type Store } from './store'
 import { dialogOnScreen, terminalEnv, type TerminalManager } from './terminals'
 import { sessionUsageReader } from './transcripts'
@@ -45,6 +46,8 @@ export interface OrchestratorDeps {
   workspaceRoot: string
   /** Terminal mode: the real terminals the CLIs run in. */
   terminals: TerminalManager
+  /** The folder reports are saved in: each panel that saves them gets a folder of its own inside it. */
+  reportsRoot(): string
   /** Claude Code: session-only settings adding a status line that records plan usage. */
   claudeSettings?(): string | null
   settings(): Settings
@@ -213,6 +216,8 @@ export class Orchestrator {
       admin: null
     }
     for (const id of panel) run.agents[id] = newAgentRun(seats[id].agent)
+    // The folder is made when the first report is saved, so a panel nobody answers leaves none.
+    if (input.reports) run.reportsDir = runReportsDir(this.deps.reportsRoot(), run)
 
     // Only the panels still in progress keep their terminals open; finished ones
     // keep their answers, and their conversations can be reopened.
@@ -402,19 +407,56 @@ export class Orchestrator {
     const settings = this.deps.settings()
     const seat = seatOf(state.run, seatId)
     const agentSettings = settings.agents[seat.agent]
-    await this.execute(state, seatId, state.run.agents[seatId]!, DRIVERS[seat.agent], {
-      role: 'panelist',
-      prompt: panelistPrompt(state.run.question, state.run.research, settings.askForRanking, !!state.run.folder),
-      folder: state.run.folder,
-      research: state.run.research,
-      model: seat.model || agentSettings.model.trim(),
-      effort: seat.effort,
-      extraArgs: splitArgs(agentSettings.extraArgs)
-    })
+    await this.execute(
+      state,
+      seatId,
+      state.run.agents[seatId]!,
+      DRIVERS[seat.agent],
+      {
+        role: 'panelist',
+        prompt: panelistPrompt(
+          state.run.question,
+          state.run.research,
+          settings.askForRanking,
+          !!state.run.folder,
+          !!state.run.reportsDir
+        ),
+        folder: state.run.folder,
+        research: state.run.research,
+        model: seat.model || agentSettings.model.trim(),
+        effort: seat.effort,
+        extraArgs: splitArgs(agentSettings.extraArgs)
+      },
+      // Terminal mode: a later reply replaces the answer, and so the saved report.
+      { onLaterReply: () => this.saveReport(state, seatId) }
+    )
+    this.saveReport(state, seatId)
     this.maybeStartAdmin(state)
     // A panelist stopped late can outlive the administrator; whoever finishes last releases the run.
     const admin = state.run.admin
     if (admin && admin.status !== 'running' && admin.status !== 'queued') this.release(state)
+  }
+
+  /**
+   * A panel that saves reports: write this seat's answer to its file. Called each
+   * time the answer is set, and at no other time, so a file edited by hand is
+   * only replaced when the panelist itself has said something new.
+   */
+  private saveReport(state: ActiveRun, seatId: string): void {
+    const { run } = state
+    const agent = run.agents[seatId]
+    if (!run.reportsDir || state.discarded || !agent || agent.status !== 'done' || !agent.text.trim()) return
+    try {
+      const name = DRIVERS[seatOf(run, seatId).agent].name
+      const content = reportDocument(run, seatId, name, agent.text, agent.model)
+      agent.reportFile = writeReport(run.reportsDir, reportFileName(run, seatId), content)
+      agent.reportError = null
+    } catch (err) {
+      console.error(`[${seatId}] saving the report failed`, err)
+      agent.reportFile = null
+      agent.reportError = `The report could not be saved: ${(err as Error).message}`
+    }
+    this.touch(state, true)
   }
 
   private maybeStartAdmin(state: ActiveRun): void {
