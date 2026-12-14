@@ -23,6 +23,7 @@ import {
   type SeatSpec,
   type Settings,
   type StartRunInput,
+  type UpdateCheck,
   runStatus
 } from '../shared/types'
 import { DRIVERS, driverFor } from './agents'
@@ -31,6 +32,7 @@ import { agentEnv, commandVersion, which } from './env'
 import { Orchestrator } from './orchestrator'
 import { formerDataFolder, settleInterrupted, Store } from './store'
 import { modelCatalog, validEffort, validModel, agyCatalog } from './models'
+import { checkRelease, releasePage } from './release'
 import { reportsRoot } from './reports'
 import { claudeAccount, claudeQuota, claudeStatusLineSettings, codexAccount, codexQuota, kimiQuota, type AccountInfo } from './quota'
 import { TerminalManager } from './terminals'
@@ -53,6 +55,12 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
  */
 const startHidden = app.commandLine.hasSwitch('hidden')
 if (startHidden) app.dock?.hide()
+
+/**
+ * `--update-feed=<address>`, in a copy started from source only: the list of releases is read
+ * from there and not from GitHub, to try the notice about a new release in a test copy.
+ */
+const updateFeed = app.isPackaged ? '' : app.commandLine.getSwitchValue('update-feed')
 
 const RUN_ID = /^[A-Za-z0-9_-]+$/
 
@@ -86,7 +94,8 @@ function defaultSettings(): Settings {
     timeoutMinutes: 15,
     runMode: 'terminal',
     reports: false,
-    reportsFolder: ''
+    reportsFolder: '',
+    checkForUpdates: true
   }
 }
 
@@ -112,7 +121,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     timeoutMinutes: Number.isFinite(timeout) ? Math.min(120, Math.max(1, Math.round(timeout))) : base.timeoutMinutes,
     runMode: (['terminal', 'headless'] as RunMode[]).includes(input.runMode as RunMode) ? (input.runMode as RunMode) : base.runMode,
     reports: typeof input.reports === 'boolean' ? input.reports : base.reports,
-    reportsFolder: reportsFolderOf(input.reportsFolder)
+    reportsFolder: reportsFolderOf(input.reportsFolder),
+    checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates
   }
 }
 
@@ -155,6 +165,21 @@ async function revealReports(runId: unknown, key: unknown, folder: unknown): Pro
   if (file) throw new Error(`The report is no longer at ${file}. It may have been moved or deleted.`)
   const failed = await shell.openPath(run.reportsDir)
   if (failed) throw new Error(failed)
+}
+
+// ---------------------------------------------------------------------------
+// a newer release of the app
+
+/**
+ * Looks for a newer release. By itself the app looks only in the download (a copy started
+ * from source is updated with git) and only while that is on in Settings; Check for Updates…
+ * always looks.
+ */
+async function checkForUpdate(manual: boolean): Promise<UpdateCheck> {
+  const current = app.getVersion()
+  const byItself = settings.checkForUpdates && (app.isPackaged || !!updateFeed)
+  if (!manual && !byItself) return { current, status: 'off', update: null }
+  return checkRelease(current, process.arch, manual, updateFeed || undefined)
 }
 
 // ---------------------------------------------------------------------------
@@ -304,6 +329,7 @@ function buildMenu(): void {
       label: 'Posterior',
       submenu: [
         { role: 'about' },
+        { label: 'Check for Updates…', click: menuAction('check-updates') },
         { type: 'separator' },
         { label: 'Settings…', accelerator: 'Cmd+,', click: menuAction('settings') },
         { type: 'separator' },
@@ -506,6 +532,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('reports:reveal', (_e, runId?: unknown, key?: unknown, folder?: unknown) => revealReports(runId, key, folder))
   ipcMain.handle('quota:get', (_e, refresh?: boolean) => readQuotas(!!refresh))
+  ipcMain.handle('update:check', (_e, manual?: unknown) => checkForUpdate(manual === true))
+  // The address is the one the app worked out from the release it found, never one from the window.
+  ipcMain.handle('update:open', async () => {
+    const page = releasePage()
+    if (!page) throw new Error('No newer release has been found.')
+    await shell.openExternal(page)
+  })
   ipcMain.handle('run:start', (_e, input: StartRunInput) =>
     orchestrator.start({
       question: String(input?.question ?? ''),

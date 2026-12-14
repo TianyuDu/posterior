@@ -89,6 +89,8 @@ The app isn't notarised by Apple yet, so macOS blocks it the first time. Try to 
 
 If you used the first alpha, when the app was called Consensus: Posterior keeps using the data folder that version made, so your saved panels and settings carry over, and the old app can go to the Trash. [`changelog/0.1.0-alpha.2.md`](changelog/0.1.0-alpha.2.md) and [`changelog/0.1.0-alpha.3.md`](changelog/0.1.0-alpha.3.md) list what has changed since.
 
+**Updates.** The download looks for a newer release when it starts and every six hours while it is open. When one is out, a notice in the corner of the window names it, with a button that opens the release's page, where the download is; Posterior installs nothing itself. **Skip this version** silences the notice for that release, **Posterior → Check for Updates…** looks at any time, and Settings → Updates turns the automatic look off. To look, the app asks GitHub for this repository's public list of releases and sends nothing about you or your panels. `v0.1.0-alpha.3` and the versions before it don't look, so they have to be replaced by hand once.
+
 On an Intel Mac, build it from source (below).
 
 ## Run it
@@ -228,9 +230,10 @@ src/main/          Electron main process
   store.ts         runs + settings on disk
   quota.ts         plan usage and the signed-in account, as each CLI reports them
   updates.ts       asks the npm registry whether a CLI has a newer version
+  release.ts       asks GitHub whether a newer release of the app is out
 src/preload/       typed IPC bridge
-src/shared/        types; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; usage.ts adds up tokens and prices them
-src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, matrix, estimates)
+src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; usage.ts adds up tokens and prices them
+src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, matrix, estimates, the notice about a new release)
 build/             icon (icon.svg → `npm run icon` → icon.png, icon.icns)
 scripts/           icon renderer; node-pty install fix
 docs/              the pictures on this page

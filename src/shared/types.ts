@@ -82,6 +82,31 @@ export interface Settings {
   reports: boolean
   /** Absolute path of the folder the reports are saved in. '' = the app's own reports folder. */
   reportsFolder: string
+  /** Look for a newer release of the app by itself, at launch and now and then while it is open. */
+  checkForUpdates: boolean
+}
+
+/** A release of the app newer than the one that is running. */
+export interface AppUpdate {
+  /** "0.1.0-alpha.4" */
+  version: string
+  /** When it was published, in ms. null: not said. */
+  publishedAt: number | null
+}
+
+/**
+ * What a look for a newer release found:
+ * - available: `update` is the newest release, and it is newer than this app;
+ * - current: no release is newer;
+ * - failed: the list of releases couldn't be read (offline, or GitHub didn't answer);
+ * - off: the app didn't look, because looking by itself is turned off in Settings, or because
+ *   this copy was started from source.
+ */
+export interface UpdateCheck {
+  /** The version of the app that is running. */
+  current: string
+  status: 'available' | 'current' | 'failed' | 'off'
+  update: AppUpdate | null
 }
 
 export type AgentStatus = 'queued' | 'running' | 'done' | 'error' | 'stopped'
@@ -284,7 +309,7 @@ export interface StartRunInput {
   reports?: boolean
 }
 
-export type MenuAction = 'new' | 'settings'
+export type MenuAction = 'new' | 'settings' | 'check-updates'
 
 export interface PosteriorApi {
   detectAgents(refresh?: boolean): Promise<AgentInfo[]>
@@ -309,6 +334,14 @@ export interface PosteriorApi {
   revealReports(runId?: string, seatId?: string, folder?: string): Promise<void>
   /** Plan usage per installed agent CLI (Kimi's is fetched live; refresh skips the short cache). */
   getQuotas(refresh?: boolean): Promise<AgentQuota[]>
+  /**
+   * Is a newer release of the app out? Without `manual` the app answers from what it last
+   * found, looks again only every few hours, and not at all when that is turned off in
+   * Settings. With `manual` (Check for Updates…) it looks now.
+   */
+  checkForUpdate(manual?: boolean): Promise<UpdateCheck>
+  /** Open the download page of the newer release that was found, in the browser. */
+  openUpdatePage(): Promise<void>
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
   endSessions(runId: string): Promise<void>
   /** Open an agent's saved conversation again in a terminal (claude --resume, codex resume, kimi -S). */

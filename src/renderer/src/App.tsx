@@ -5,6 +5,7 @@ import { Composer } from './components/Composer'
 import { RunView } from './components/RunView'
 import { SettingsSheet } from './components/SettingsSheet'
 import { Sidebar } from './components/Sidebar'
+import { UpdateNotice, useUpdateNotice } from './components/UpdateNotice'
 import { lens } from './glass'
 import { api, errorMessage } from './lib'
 
@@ -47,6 +48,9 @@ export default function App() {
   }, [])
   const viewRef = useRef(view)
   viewRef.current = view
+  // A newer release of the app, and the answer to Check for Updates….
+  const update = useUpdateNotice()
+  const checkForUpdate = update.checkNow
   // A new view starts at the top. The toolbar names the panel only once its headline has scrolled away.
   const contentRef = useRef<HTMLDivElement | null>(null)
   const [scrolled, setScrolled] = useState(false)
@@ -103,13 +107,14 @@ export default function App() {
     const offMenu = api.onMenu((action) => {
       if (action === 'new') newPanel()
       if (action === 'settings') setSettingsOpen(true)
+      if (action === 'check-updates') checkForUpdate()
     })
     return () => {
       offUpdate()
       offRuns()
       offMenu()
     }
-  }, [refreshRuns, newPanel])
+  }, [refreshRuns, newPanel, checkForUpdate])
 
   const openRun = useCallback((id: string) => {
     setView({ kind: 'run', id })
@@ -246,6 +251,8 @@ export default function App() {
             <div className="loading">Loading…</div>
           )}
         </div>
+
+        {update.notice && <UpdateNotice notice={update.notice} onClose={update.close} onSkip={update.skip} />}
       </main>
 
       {settingsOpen && settings && agents && (

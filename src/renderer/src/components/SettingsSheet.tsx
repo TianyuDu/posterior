@@ -252,6 +252,23 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
               </div>
             </div>
           </div>
+
+          <h3 className="section-title">Updates</h3>
+          <p className="muted small">
+            Posterior can tell you when a newer version is out. It asks GitHub for the list of releases and sends
+            nothing about you or your panels. It doesn&rsquo;t install anything: the notice opens the release&rsquo;s page,
+            where the download is. <strong>Posterior → Check for Updates…</strong> looks at any time.
+          </p>
+          <div className="reports-settings">
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={draft.checkForUpdates}
+                onChange={(e) => setDraft((d) => ({ ...d, checkForUpdates: e.target.checked }))}
+              />
+              Look for newer versions automatically
+            </label>
+          </div>
           {error && <div className="error-box">{error}</div>}
         </div>
 
