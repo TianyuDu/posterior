@@ -389,3 +389,7 @@ After #93 the owner said to release what has landed since `v0.1.0-alpha.2`: the 
 ## #95 Panelists' detailed reports on disk (done, 2026-12-13)
 
 The owner asked that, for some panels, each panelist write out a detailed report somewhere on disk. Asked who should write the file and where, they chose that the app saves it, into a reports folder set in Settings. The composer has a Reports chip: with it on, each agent is asked for a detailed report as its answer, and the app saves each one as a Markdown file, in a folder per panel inside the reports folder (the app's own unless another is chosen under Settings → Reports), with buttons that show the files in Finder. Checked in a hidden copy with stand-in CLIs, in the background and in terminals (a later reply in a terminal replaces the file until the administrator starts; a folder that can't be written shows an error and the panel carries on); no live panel has been run with it.
+
+## #96 A copy-ready text of every answer (in progress, 2026-12-13)
+
+After #95 the owner asked for a text field with every panelist's answer ready to copy and paste, each one as the model's name, "says", and the answer word for word. Planned as a button above the panes that opens the text with a Copy button.
