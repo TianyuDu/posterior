@@ -385,3 +385,7 @@ The owner asked what has landed since the last release. Since `v0.1.0-alpha.2` (
 ## #94 Publish 0.1.0-alpha.3 (done, 2026-12-11)
 
 After #93 the owner said to release what has landed since `v0.1.0-alpha.2`: the five changes in the changelog (#76, #80, #84, #87, #89). `Posterior-0.1.0-alpha.3-arm64.dmg` (121 MB, SHA-256 `0dc6eb6ea589b9af402a0609379a41dd14f5529dc3be4571967d316761066c27`) was built on this Mac, smoke-tested from its disk image on a fresh profile, and published as the pre-release "Posterior 0.1.0-alpha.3" with its tag on `2b7e642`; GitHub reports the same size and hash. During the smoke test a check sent to the test copy's main process threw an uncaught error, which put an error dialog on the owner's screen; the copy was closed at once, and the handoff note now says how to write that check so it cannot throw.
+
+## #95 Panelists' detailed reports on disk (in progress, 2026-12-13)
+
+The owner asked that, for some panels, each panelist write out a detailed report somewhere on disk. Planned as a choice made per panel in the composer; who writes the file (the app or the agent) and where it goes are being settled with the owner.
