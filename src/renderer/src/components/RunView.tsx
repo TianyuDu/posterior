@@ -1,85 +1,89 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Brain, Check, ChevronsDownUp, ChevronsUpDown, Copy, FileText, FolderOpen, Globe, Hand, Paperclip, SquareTerminal, X } from 'lucide-react'
-import { runStatus, type AgentInfo, type Run } from '../../../shared/types'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import {
+  ArrowUp,
+  Brain,
+  Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ClipboardList,
+  Copy,
+  CornerDownRight,
+  Ear,
+  EarOff,
+  FileText,
+  FolderOpen,
+  Globe,
+  Hand,
+  LoaderCircle,
+  Paperclip,
+  SquareTerminal,
+  Users,
+  X
+} from 'lucide-react'
+import { roundView, runStatus, seatDetail, seatOf, type AgentInfo, type FollowUp, type Run, type Settings } from '../../../shared/types'
 import { answersText } from '../../../shared/answers'
 import { totalUsage } from '../../../shared/usage'
-import { api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
-import { AdminPanel } from './AdminPanel'
-import { AgentPane } from './AgentPane'
+import { AGENT_META, api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
+import { AdminPanel, adminId } from './AdminPanel'
+import { AgentPane, paneId } from './AgentPane'
 import { usageDetails, usageLabel } from './Usage'
 
-export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
+interface Props {
+  run: Run
+  agents: AgentInfo[]
+  settings: Settings
+  onSettingsChange(next: Settings): void
+  /** A follow-up was asked: the run as it now stands. */
+  onAsked(run: Run): void
+}
+
+/** "medium" or "long" for a question that would be too large as a headline. */
+function questionSize(question: string): string {
+  const length = question.trim().length
+  return length > 420 ? 'long' : length > 150 ? 'medium' : ''
+}
+
+export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Props) {
   const live = runStatus(run) === 'running'
   const now = useNow(live)
   const terminalMode = run.mode === 'terminal'
-  const labelOf = new Map<string, string>()
-  for (const [label, seatId] of Object.entries(run.labels)) labelOf.set(seatId, label)
-  const openTerminals = terminalMode
-    ? [...run.panel.map((id) => run.agents[id]), run.admin].filter((a) => a?.terminal?.alive).length
-    : 0
+  // The run as each round sees it: the panel's question first, then each follow-up.
+  const views = useMemo(() => [run, ...(run.followUps ?? [])].map((_, round) => roundView(run, round)), [run])
+  const [headError, setHeadError] = useState<string | null>(null)
+  useEffect(() => setHeadError(null), [run.id])
 
-  // Panes fold away once the panel has finished, so the summary comes first. A pane you
-  // opened or closed yourself stays that way, and one that waits for you is always open.
-  const [manual, setManual] = useState<Record<string, boolean>>({})
-  const [reportsError, setReportsError] = useState<string | null>(null)
-  // Every answer under its model's name, as one text to copy and paste elsewhere.
-  const [showAnswers, setShowAnswers] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const answers = useMemo(() => (showAnswers ? answersText(run) : ''), [showAnswers, run])
-  useEffect(() => {
-    setManual({})
-    setReportsError(null)
-    setShowAnswers(false)
-    setCopied(false)
-  }, [run.id])
-  const copyAnswers = async () => {
-    try {
-      await navigator.clipboard.writeText(answers)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    } catch (err) {
-      setReportsError(errorMessage(err))
-    }
-  }
-  const savedReports = run.panel.filter((id) => run.agents[id]?.reportFile).length
-  // A pane that answered folds away, so a report that could not be saved is said here too.
-  const unsaved = run.panel.filter((id) => run.agents[id]?.reportError)
-  const showReports = () => {
-    setReportsError(null)
-    api.revealReports(run.id).catch((err) => setReportsError(errorMessage(err)))
-  }
   const attached = run.files ?? []
   const showAttached = () => {
-    setReportsError(null)
-    api.revealAttachments(run.id).catch((err) => setReportsError(errorMessage(err)))
+    setHeadError(null)
+    api.revealAttachments(run.id).catch((err) => setHeadError(errorMessage(err)))
   }
-  const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
-  const isCollapsed = (seatId: string) =>
-    !waitsForYou(seatId) && (manual[seatId] ?? (!live && run.agents[seatId]?.status === 'done'))
-  const allCollapsed = run.panel.every(isCollapsed)
-  const setAll = (collapsed: boolean) => setManual(Object.fromEntries(run.panel.map((id) => [id, collapsed])))
-  const waiting = [
-    ...run.panel.filter(waitsForYou).map((id) => ({ key: id, name: seatInfo(run, id).full, what: run.agents[id]!.attention! })),
-    ...(run.admin?.terminal?.alive && run.admin.attention
-      ? [{ key: 'admin', name: 'The administrator', what: run.admin.attention }]
-      : [])
-  ]
-  const showPane = (key: string) =>
-    document.querySelector(key === 'admin' ? '.admin' : `#pane-${CSS.escape(key)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 
-  // The question is the page's headline; a long prompt is set smaller.
-  const questionLength = run.question.trim().length
-  const questionSize = questionLength > 420 ? 'long' : questionLength > 150 ? 'medium' : ''
-  const answered = run.panel.filter((id) => run.agents[id]?.status === 'done').length
-  // Whether a panelist has yet to answer (the administrator may still be working after the last one).
-  const toCome = run.panel.some((id) => ['queued', 'running'].includes(run.agents[id]?.status ?? ''))
-  // What the panel's agents used together. The administrator's tokens are on its own header.
-  const panelUsage = totalUsage(...run.panel.map((id) => run.agents[id]?.usage))
+  // Agents that wait for you, in whichever round.
+  const waiting = views.flatMap((view, round) => [
+    ...view.panel
+      .filter((id) => view.agents[id]?.terminal?.alive && view.agents[id]?.attention)
+      .map((id) => ({ key: paneId(id, round), name: seatInfo(view, id).full, what: view.agents[id]!.attention! })),
+    ...(view.admin?.terminal?.alive && view.admin.attention
+      ? [{ key: adminId(round), name: 'The administrator', what: view.admin.attention }]
+      : [])
+  ])
+  const showPane = (elementId: string) =>
+    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+  // A follow-up just asked: its question comes into view. Opening another panel scrolls nothing.
+  const seen = useRef({ id: run.id, rounds: views.length })
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { id: run.id, rounds: views.length }
+    if (before.id === run.id && views.length > before.rounds) {
+      document.getElementById(`round-${views.length - 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [run.id, views.length])
 
   return (
     <div className="run-view">
       <header className="run-head">
-        <h1 className={`question-text ${questionSize}`}>{run.question}</h1>
+        <h1 className={`question-text ${questionSize(run.question)}`}>{run.question}</h1>
         <div className="question-meta">
           <span className="meta-chip">
             {run.research ? <Globe size={12} /> : <Brain size={12} />}
@@ -117,6 +121,8 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
         </div>
       </header>
 
+      {headError && <div className="error-box">{headError}</div>}
+
       {waiting.length > 0 && (
         <div className="attention-banner" role="alert">
           <Hand size={15} />
@@ -132,6 +138,88 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           </div>
         </div>
       )}
+
+      {views.map((view, round) => (
+        <RoundSection
+          key={round}
+          run={view}
+          round={round}
+          followUp={round === 0 ? null : run.followUps![round - 1]}
+          agents={agents}
+          now={now}
+        />
+      ))}
+
+      {!live && <FollowUpBox run={run} agents={agents} settings={settings} onSettingsChange={onSettingsChange} onAsked={onAsked} />}
+    </div>
+  )
+}
+
+interface RoundProps {
+  /** The run as this round sees it (roundView). */
+  run: Run
+  round: number
+  /** The follow-up this round answers; null for the panel's own question. */
+  followUp: FollowUp | null
+  agents: AgentInfo[]
+  now: number
+}
+
+/** One round: a follow-up's question, then the panes of the seats asked, then the administrator's report. */
+function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
+  const live = runStatus(run) === 'running'
+  const terminalMode = run.mode === 'terminal'
+  const labelOf = new Map<string, string>()
+  for (const [label, seatId] of Object.entries(run.labels)) labelOf.set(seatId, label)
+  const openTerminals = terminalMode
+    ? [...run.panel.map((id) => run.agents[id]), run.admin].filter((a) => a?.terminal?.alive).length
+    : 0
+
+  // Panes fold away once the round has finished, so the summary comes first. A pane you
+  // opened or closed yourself stays that way, and one that waits for you is always open.
+  const [manual, setManual] = useState<Record<string, boolean>>({})
+  const [reportsError, setReportsError] = useState<string | null>(null)
+  // Every answer under its model's name, as one text to copy and paste elsewhere.
+  const [showAnswers, setShowAnswers] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const answers = useMemo(() => (showAnswers ? answersText(run) : ''), [showAnswers, run])
+  useEffect(() => {
+    setManual({})
+    setReportsError(null)
+    setShowAnswers(false)
+    setCopied(false)
+  }, [run.id])
+  const copyAnswers = async () => {
+    try {
+      await navigator.clipboard.writeText(answers)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch (err) {
+      setReportsError(errorMessage(err))
+    }
+  }
+  const savedReports = run.panel.filter((id) => run.agents[id]?.reportFile).length
+  // A pane that answered folds away, so a report that could not be saved is said here too.
+  const unsaved = run.panel.filter((id) => run.agents[id]?.reportError)
+  const showReports = () => {
+    setReportsError(null)
+    api.revealReports(run.id).catch((err) => setReportsError(errorMessage(err)))
+  }
+  const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
+  const isCollapsed = (seatId: string) =>
+    !waitsForYou(seatId) && (manual[seatId] ?? (!live && run.agents[seatId]?.status === 'done'))
+  const allCollapsed = run.panel.every(isCollapsed)
+  const setAll = (collapsed: boolean) => setManual(Object.fromEntries(run.panel.map((id) => [id, collapsed])))
+
+  const answered = run.panel.filter((id) => run.agents[id]?.status === 'done').length
+  // Whether a panelist has yet to answer (the administrator may still be working after the last one).
+  const toCome = run.panel.some((id) => ['queued', 'running'].includes(run.agents[id]?.status ?? ''))
+  // What the round's agents used together. The administrator's tokens are on its own header.
+  const panelUsage = totalUsage(...run.panel.map((id) => run.agents[id]?.usage))
+
+  return (
+    <>
+      {followUp && <FollowUpHead run={run} round={round} followUp={followUp} />}
 
       <div className="section-head">
         <h2>Panel</h2>
@@ -217,6 +305,7 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           <AgentPane
             key={seatId}
             run={run}
+            round={round}
             seatId={seatId}
             label={labelOf.get(seatId)}
             now={now}
@@ -226,7 +315,179 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
         ))}
       </div>
 
-      <AdminPanel run={run} agents={agents} now={now} />
-    </div>
+      <AdminPanel run={run} round={round} agents={agents} now={now} />
+    </>
+  )
+}
+
+/** A follow-up's question, with what its panelists heard and who was asked. */
+function FollowUpHead({ run, round, followUp }: { run: Run; round: number; followUp: FollowUp }) {
+  const all = Object.keys(run.seats ?? {}).length || run.panel.length
+  const askedNames = followUp.panel.map((id) => seatInfo(run, id).full)
+  const asked =
+    followUp.panel.length < all
+      ? `${followUp.panel.length} of ${all} panelists asked`
+      : all === 1
+        ? 'Its one panelist asked'
+        : all === 2
+          ? 'Both panelists asked'
+          : `All ${all} panelists asked`
+  return (
+    <header className="followup-head" id={`round-${round}`}>
+      <div className="followup-label">
+        <CornerDownRight size={13} />
+        Follow-up {round}
+      </div>
+      <h2 className={`followup-question ${questionSize(followUp.question)}`}>{followUp.question}</h2>
+      <div className="question-meta">
+        <span
+          className="meta-chip"
+          title={
+            followUp.hearing === 'all'
+              ? "Each panelist was given the earlier questions and every panelist's answers to them, under the same letters the administrator sees."
+              : 'Each panelist was given the earlier questions and its own answers to them, and none of the others’.'
+          }
+        >
+          {followUp.hearing === 'all' ? <Ear size={12} /> : <EarOff size={12} />}
+          {followUp.hearing === 'all' ? 'The panelists heard each other' : 'Each panelist heard only itself'}
+        </span>
+        <span className="meta-chip" title={`Asked:\n${askedNames.join('\n')}`}>
+          <Users size={12} />
+          {asked}
+        </span>
+        <span className="meta-chip">{timeAgo(followUp.askedAt, Date.now())}</span>
+      </div>
+    </header>
+  )
+}
+
+interface FollowUpBoxProps {
+  run: Run
+  agents: AgentInfo[]
+  settings: Settings
+  onSettingsChange(next: Settings): void
+  onAsked(run: Run): void
+}
+
+/**
+ * The next follow-up, under a finished panel: the question, the seats to ask (all of them
+ * to begin with), and whether they hear each other's earlier answers or only their own.
+ */
+function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: FollowUpBoxProps) {
+  const installed = (seatId: string) => !!agents.find((a) => a.id === seatOf(run, seatId).agent)?.installed
+  const [question, setQuestion] = useState('')
+  const [chosen, setChosen] = useState<string[]>(() => run.panel.filter(installed))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setQuestion('')
+    setChosen(run.panel.filter(installed))
+    setError(null)
+    // Another panel: start again from all of its seats.
+  }, [run.id])
+
+  const hearAll = settings.hearEachOther
+  const asking = run.panel.filter((id) => chosen.includes(id) && installed(id))
+  const canSend = question.trim().length > 0 && asking.length > 0 && !busy
+  // The administrator who chaired the last round chairs this one too.
+  const last = run.followUps?.length ? run.followUps[run.followUps.length - 1] : run
+  const chairDetail = seatDetail({ agent: last.adminAgent, model: last.adminModel ?? '', effort: last.adminEffort ?? '' })
+  const chair = `${AGENT_META[last.adminAgent].name}${chairDetail ? ` (${chairDetail})` : ''}`
+
+  const submit = async () => {
+    if (!canSend) return
+    setBusy(true)
+    setError(null)
+    try {
+      const updated = await api.askFollowUp(run.id, { question: question.trim(), seats: asking, hearing: hearAll ? 'all' : 'own' })
+      setQuestion('')
+      onAsked(updated)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void submit()
+    }
+  }
+  const toggle = (seatId: string) =>
+    setChosen((cur) => (cur.includes(seatId) ? cur.filter((id) => id !== seatId) : [...cur, seatId]))
+
+  return (
+    <section className="followup">
+      <div className="section-head">
+        <h2>Ask a follow-up</h2>
+        <span className="section-note">The panelists you pick answer it, then the administrator sums up again.</span>
+      </div>
+      <div className="composer-card">
+        <textarea
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Ask the panel a follow-up…"
+          spellCheck
+        />
+        <div className="composer-row panel-row">
+          <span className="row-label">Ask</span>
+          <div className="agent-chips">
+            {run.panel.map((seatId) => {
+              const info = seatInfo(run, seatId)
+              const ok = installed(seatId)
+              const on = asking.includes(seatId)
+              return (
+                <button
+                  key={seatId}
+                  className={`agent-chip ${on ? 'on' : ''} ${ok ? '' : 'unavailable'}`}
+                  style={{ '--agent': info.color } as CSSProperties}
+                  disabled={!ok}
+                  aria-pressed={on}
+                  title={
+                    !ok
+                      ? `${info.name} isn't installed any more`
+                      : on
+                        ? `${info.full} answers the follow-up. Click to leave it out.`
+                        : `${info.full} sits this one out. Click to ask it too.`
+                  }
+                  onClick={() => toggle(seatId)}
+                >
+                  <span className="agent-dot" />
+                  {info.name}
+                  {info.detail && <span className="seat-detail">{info.detail}</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="composer-row">
+          <span className="row-label">Options</span>
+          <button
+            className={`toggle-chip ${hearAll ? 'on' : ''}`}
+            aria-pressed={hearAll}
+            onClick={() => onSettingsChange({ ...settings, hearEachOther: !hearAll })}
+            title={
+              hearAll
+                ? "The panelists hear each other: each is given the earlier questions and every panelist's answers to them, under the letters the administrator sees, so it can answer the others. Click to give each only its own answers."
+                : 'Each panelist hears only itself: it is given the earlier questions and its own answers to them, and none of the others’, so its answer stays its own. Click to let them hear each other.'
+            }
+          >
+            {hearAll ? <Ear size={14} /> : <EarOff size={14} />}
+            {hearAll ? 'Panelists hear each other' : 'Each hears only itself'}
+          </button>
+          <span className="followup-chair" title="The administrator of the last round chairs the follow-up: it reads the new answers without knowing which model wrote which, and sums them up">
+            <ClipboardList size={13} />
+            {chair} sums up
+          </span>
+          <span className="spacer" />
+          <button className="send" disabled={!canSend} onClick={() => void submit()} title="Ask the follow-up (↩)">
+            {busy ? <LoaderCircle size={16} className="spin" /> : <ArrowUp size={17} strokeWidth={2.5} />}
+          </button>
+        </div>
+      </div>
+      {error && <div className="error-box">{error}</div>}
+    </section>
   )
 }

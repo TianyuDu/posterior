@@ -156,6 +156,18 @@ export default function App() {
 
   const ready = agents && settings
   const runLive = run ? runStatus(run) === 'running' : false
+  // The chips in the question box and the follow-up box write to the settings, so the choice comes back next time.
+  const changeSettings = useCallback((next: Settings) => {
+    setSettings(next)
+    void api.saveSettings(next).then(setSettings)
+  }, [])
+  const followUpAsked = useCallback(
+    (updated: Run) => {
+      if (viewRef.current.kind === 'run' && viewRef.current.id === updated.id) setRun(updated)
+      refreshRuns()
+    },
+    [refreshRuns]
+  )
 
   return (
     <div className={`app ${sidebarHidden ? 'sidebar-hidden' : ''} ${minimal ? 'minimal' : ''}`}>
@@ -241,13 +253,10 @@ export default function App() {
               draft={view.draft}
               draftFiles={view.files}
               onStart={startRun}
-              onSettingsChange={(next) => {
-                setSettings(next)
-                void api.saveSettings(next).then(setSettings)
-              }}
+              onSettingsChange={changeSettings}
             />
           ) : run ? (
-            <RunView run={run} agents={agents} />
+            <RunView run={run} agents={agents} settings={settings} onSettingsChange={changeSettings} onAsked={followUpAsked} />
           ) : (
             <div className="loading">Loading…</div>
           )}

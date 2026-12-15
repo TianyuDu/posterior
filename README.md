@@ -141,9 +141,16 @@ Everything is on the main panel:
    - **Consensus score.** The report opens with the administrator's rating of how far the answers agree, from 0 to 100. It rates on a fixed scale of five levels (no, weak, partial, broad and strong consensus) and compares what a reader would take away from each answer: the bottom line first, then the main points and their order, then any numbers. Beside the score, the app shows counts it takes from the matrix and the estimates itself, with no model call: how many factors every model raised, how many only one raised, how many models put the same factor first, and how many quantities have a value inside every model's range. Check the score against them. A report written before the score existed shows the counts and no score, until you run the administrator again.
    - **Estimates.** The administrator lines the numbers up by quantity and copies each model's values; it does not add its own. The app then pools them itself, with no extra model call: the pooled value and range are the median and the 10th to 90th percentile of an equal mix of the models' ranges (on a log scale when every value is positive). Quantities in the same unit share an axis, and *Show assumptions* shows what each number rests on.
 
-**Copy answers.** The button above the panes opens every answer as one text, ready to copy and paste elsewhere: each answer word for word, under the name of the model that wrote it and its effort (`claude-opus-5-5-high says:`). The model's name is the one its CLI reported, where it reported one.
+**Follow-up questions.** Once a panel has finished, the box under the report asks it more, the way you would question a council of advisers. The panelists you pick answer (all of them to begin with; click one to leave it out), then the administrator chairs: it reads their answers under the same random labels and sums up the round in a report of its own, with its score and matrix. A switch in the box decides what the panelists are given of the meeting so far:
 
-Terminals stay open after a panel, so you can follow up with any agent. They close when you click **Close terminals**, start a new panel or quit. A closed conversation can be reopened from its pane (↺).
+- **Each hears only itself** (the default): every panelist gets the earlier questions and its own answers to them, and none of the others', so its answers stay its own.
+- **Panelists hear each other**: every panelist gets the earlier questions and every panelist's answers, under the labels the administrator sees (Panelist A, B, …), so it can agree, disagree and change its mind. Their answers are then no longer independent, and the administrator is told so.
+
+The administrator is given the earlier questions and its own summaries of them, so it can say where a view has moved. A follow-up runs the way its panel did, in terminals or in the background, with the same folder and attached files, and its answers aren't saved as reports. Each follow-up sends the earlier rounds along in full, so it uses more tokens than the first question, the more so when the panelists hear each other. The sidebar counts a panel's follow-ups (↳ 2).
+
+**Copy answers.** The button above the panes opens every answer as one text, ready to copy and paste elsewhere: each answer word for word, under the name of the model that wrote it and its effort (`claude-opus-5-5-high says:`). The model's name is the one its CLI reported, where it reported one. Each follow-up has its own.
+
+Terminals stay open after a panel, so you can follow up with any agent. They close when you click **Close terminals**, ask the panel a follow-up (which opens terminals of its own), start a new panel or quit. A closed conversation can be reopened from its pane (↺).
 
 **Minimal view.** The eye button at the right of the toolbar (⇧⌘M) hides what sits at the right of each header: status words, timers, labels, switches and buttons. Point at a header to bring its details back. Agents that wait for you and failures stay visible.
 
@@ -228,8 +235,8 @@ src/main/          Electron main process
   terminals.ts     real terminals (node-pty) with a headless xterm mirror
   transcripts.ts   reads finished replies and token counts from each CLI's session files
   models.ts        model and effort lists from each CLI's local config
-  orchestrator.ts  fan-out, seats, stop, administrator
-  prompts.ts       panelist prompt, administrator prompt + JSON schema
+  orchestrator.ts  fan-out, seats, stop, administrator, follow-up rounds
+  prompts.ts       panelist and follow-up prompts, administrator prompt + JSON schema
   reports.ts       names and writes the panelists' report files
   attachments.ts   checks and copies the files attached to a question
   env.ts           login-shell PATH, strips nested Claude Code session vars
@@ -240,7 +247,7 @@ src/main/          Electron main process
   release.ts       asks GitHub whether a newer release of the app is out
 src/preload/       typed IPC bridge
 src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; usage.ts adds up tokens and prices them
-src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, matrix, estimates, the notice about a new release)
+src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, matrix, estimates, follow-ups, the notice about a new release)
 build/             icon (icon.svg → `npm run icon` → icon.png, icon.icns)
 scripts/           icon renderer; node-pty install fix
 docs/              the pictures on this page

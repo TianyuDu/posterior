@@ -470,18 +470,36 @@ export function codexReader(cwd: string, since: number, prompt: string, env: Nod
   let lastAgentMessage: string | null = null
   let state: ReplyState = { found: false, sessionId: null, turns: 0, reply: null, usage: null }
 
-  const identify = (file: string): string | null => {
-    // Returns the session id when this rollout is ours.
-    let head: string
+  /** The start of a rollout, and whether there is more of it. */
+  const readHead = (file: string, size: number): { head: string; more: boolean } | null => {
     try {
       const fd = fs.openSync(file, 'r')
-      const buffer = Buffer.alloc(256 * 1024)
-      const n = fs.readSync(fd, buffer, 0, buffer.length, 0)
-      fs.closeSync(fd)
-      head = buffer.toString('utf8', 0, n)
+      try {
+        const buffer = Buffer.alloc(Math.min(size, fs.fstatSync(fd).size))
+        const n = fs.readSync(fd, buffer, 0, buffer.length, 0)
+        return { head: buffer.toString('utf8', 0, n), more: n === size }
+      } finally {
+        fs.closeSync(fd)
+      }
     } catch {
       return null
     }
+  }
+
+  // Returns the session id when this rollout is ours. A first message can be long (a follow-up
+  // carries the panel's earlier answers), so a rollout from our folder whose start holds no
+  // prompt of ours is read further, once it is longer than that start.
+  const identify = (file: string): string | null => {
+    const start = readHead(file, 256 * 1024)
+    if (!start) return null
+    const found = identifyIn(start.head)
+    if (found !== undefined || !start.more) return found ?? null
+    const longer = readHead(file, 16 * 1024 * 1024)
+    return longer ? (identifyIn(longer.head) ?? null) : null
+  }
+
+  /** The session id when these lines are our rollout's; null when not ours; undefined when ours could start here but has no prompt of ours yet. */
+  const identifyIn = (head: string): string | null | undefined => {
     let id: string | null = null
     let cwdMatches = false
     for (const line of head.split('\n')) {
@@ -508,7 +526,8 @@ export function codexReader(cwd: string, since: number, prompt: string, env: Nod
         if (samePrompt(String(p.message ?? ''), prompt)) return id
       }
     }
-    return null // our prompt hasn't been written yet: look again next time
+    // Our folder, but our prompt hasn't been written yet (or lies further on): look again next time.
+    return cwdMatches ? undefined : null
   }
 
   return {

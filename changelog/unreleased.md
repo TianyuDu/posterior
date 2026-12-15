@@ -5,6 +5,7 @@ Changes since `v0.1.0-alpha.4` (2026-12-14).
 ## Added
 
 - **Attach files:** a question can come with files (a draft, a proposal, a table). Use the **Attach files** chip, drop the files on the question box, or paste a file copied in Finder. Posterior copies them when you ask, and the agents read the copies, so your own files are never touched. **Ask again** brings the files along, and deleting a panel deletes its copies. Tried with Claude Code and Codex in the background; not yet tried in terminals, or with Kimi and Gemini. In the background Kimi can't read attached files. (#101)
+- **Follow-up questions:** once a panel has finished, ask it more from the box under the report. Pick which panelists answer, and whether each hears only its own earlier answers or every panelist's (under the labels Panelist A, B, …). The administrator then chairs and sums up the follow-up in a report of its own, in the light of the earlier rounds. It works in terminals and in the background, and the sidebar counts each panel's follow-ups. Tried with Claude Code in the background; not yet with Codex, Kimi or Gemini, or live in terminals. (#103)
 
 ## Fixed
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { runStatus, seatOf, type Run, type RunSummary, type Settings } from '../shared/types'
+import { roundsOf, runStatus, seatOf, type Run, type RunSummary, type Settings } from '../shared/types'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
 
@@ -76,7 +76,8 @@ export class Store {
         question: run.question,
         createdAt: run.createdAt,
         panel: run.panel.map((seatId) => seatOf(run, seatId).agent),
-        status: runStatus(run)
+        status: runStatus(run),
+        followUps: run.followUps?.length ?? 0
       })
     }
     return summaries.sort((a, b) => b.createdAt - a.createdAt)
@@ -92,15 +93,17 @@ export class Store {
 /** A run read from disk that is not executing any more cannot still be "running". */
 export function settleInterrupted(run: Run): Run {
   const interrupted = (status: string) => status === 'running' || status === 'queued'
-  for (const agent of Object.values(run.agents)) {
-    if (agent && interrupted(agent.status)) {
-      agent.status = 'stopped'
-      agent.error = agent.error ?? 'Interrupted: the app was closed while this agent was running.'
+  for (const round of roundsOf(run)) {
+    for (const agent of Object.values(round.agents)) {
+      if (agent && interrupted(agent.status)) {
+        agent.status = 'stopped'
+        agent.error = agent.error ?? 'Interrupted: the app was closed while this agent was running.'
+      }
     }
-  }
-  if (run.admin && interrupted(run.admin.status)) {
-    run.admin.status = 'stopped'
-    run.admin.error = run.admin.error ?? 'Interrupted: the app was closed while the administrator was running.'
+    if (round.admin && interrupted(round.admin.status)) {
+      round.admin.status = 'stopped'
+      round.admin.error = round.admin.error ?? 'Interrupted: the app was closed while the administrator was running.'
+    }
   }
   return run
 }

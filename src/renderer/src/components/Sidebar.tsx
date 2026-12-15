@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, CircleQuestionMark, LoaderCircle, PanelLeftClose, Settings as SettingsIcon, SquarePen, Trash } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleQuestionMark, CornerDownRight, LoaderCircle, PanelLeftClose, Settings as SettingsIcon, SquarePen, Trash } from 'lucide-react'
 import type { AgentInfo, AgentQuota, RunSummary } from '../../../shared/types'
 import { AGENT_META, timeAgo, useNow } from '../lib'
 import { Logo } from './Logo'
@@ -121,6 +121,12 @@ export function Sidebar({ runs, activeId, agents, quotas, onSelect, onDelete, on
                   ))}
                 </span>
                 <span>{timeAgo(run.createdAt, now)}</span>
+                {run.followUps > 0 && (
+                  <span className="history-followups" title={`${run.followUps} follow-up question${run.followUps === 1 ? '' : 's'}`}>
+                    <CornerDownRight size={10} />
+                    {run.followUps}
+                  </span>
+                )}
                 {run.status === 'running' && <LoaderCircle size={11} className="spin" />}
                 {run.status === 'error' && <span className="status-dot error" title="Did not finish" />}
               </span>

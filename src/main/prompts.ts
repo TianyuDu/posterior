@@ -1,5 +1,5 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
-import type { AdminReport, ConsensusRating, EstimateQuantity, MatrixFactor } from '../shared/types'
+import type { AdminReport, ConsensusRating, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
 
 /**
  * The question each panelist receives. Only the format is fixed, never the content.
@@ -14,6 +14,11 @@ export function panelistPrompt(
   report = false,
   files: string[] = []
 ): string {
+  return `${question.trim()}\n\n---\n${panelistGuidance(research, askForRanking, inFolder, report, files).join('\n')}`
+}
+
+/** How a panelist is asked to answer: the format, and what it may read and use. */
+function panelistGuidance(research: boolean, askForRanking: boolean, inFolder: boolean, report: boolean, files: string[]): string[] {
   const guidance: string[] = []
   if (files.length > 0) {
     // Copies the app keeps for this panel (see attachments.ts), named by their full paths.
@@ -52,10 +57,81 @@ export function panelistPrompt(
         : 'Answer from your own knowledge. Do not use tools, browse, or run commands.'
   )
   guidance.push('Do not ask clarifying questions; state any assumptions and answer directly. Write in Markdown.')
-  return `${question.trim()}\n\n---\n${guidance.join('\n')}`
+  return guidance
 }
 
-export function adminPrompt(question: string, answers: { label: string; text: string }[]): string {
+/** An earlier round, as one panelist answering a follow-up is given it. */
+export interface HeardRound {
+  question: string
+  /** The panelist was asked this question. */
+  asked: boolean
+  /**
+   * The answers the panelist may see, by anonymous label: its own, and with `all` hearing every
+   * other panelist's. `own` marks its own; null text: asked, but it gave no answer.
+   */
+  answers: { label: string; own: boolean; text: string | null }[]
+}
+
+/**
+ * A follow-up question, as one panelist receives it: the earlier rounds it may hear, then the
+ * question. The question comes first as well, so the CLIs' session files, which the app tells
+ * apart by the start of the first message (transcripts.ts), differ from round to round.
+ */
+export function followUpPrompt(
+  question: string,
+  hearing: Hearing,
+  label: string,
+  earlier: HeardRound[],
+  options: { research: boolean; askForRanking: boolean; inFolder?: boolean; files?: string[] }
+): string {
+  const all = hearing === 'all'
+  const intro = all
+    ? `This is a follow-up. You are Panelist ${label}, one of several experts on a panel; the panelists are known by letters only. Below are the questions the panel has been asked so far, with every panelist's answers, yours included. Weigh what the others said: say where you agree or disagree and why, and change your view where their arguments convince you, but answer in your own right.`
+    : `This is a follow-up. You are one of several experts on a panel. Below are the questions the panel has been asked so far, with your own answers to them. The other experts' answers are not shown to you.`
+  const rounds = earlier.map((round, i) => {
+    const parts = [`<question>\n${round.question.trim()}\n</question>`]
+    if (all) {
+      if (!round.asked) parts.push('(You were not asked this question.)')
+      for (const answer of round.answers) {
+        const from = `Panelist ${answer.label}${answer.own ? ', you' : ''}`
+        if (answer.text) parts.push(`<answer from="${from}">\n${answer.text.trim()}\n</answer>`)
+        else if (answer.own) parts.push(`<answer from="${from}">\n(You gave no answer to this question.)\n</answer>`)
+      }
+      if (!round.answers.some((answer) => answer.text)) parts.push('(No panelist answered this question.)')
+    } else {
+      const own = round.answers.find((answer) => answer.own)?.text
+      const text = !round.asked ? '(You were not asked this question.)' : own ? own.trim() : '(You gave no answer to this question.)'
+      parts.push(`<your-answer>\n${text}\n</your-answer>`)
+    }
+    return `<round number="${i + 1}">\n${parts.join('\n')}\n</round>`
+  })
+  const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [])
+  return `Follow-up question: ${question.trim()}
+
+${intro}
+
+<earlier-rounds>
+${rounds.join('\n')}
+</earlier-rounds>
+
+Now answer the follow-up question:
+
+${question.trim()}
+
+---
+${guidance.join('\n')}`
+}
+
+/**
+ * For a follow-up, what the administrator, chairing the panel, is told of the meeting so far:
+ * the earlier questions and its own summaries of them, and what the panelists heard.
+ */
+export interface MeetingSoFar {
+  earlier: { question: string; summary: string | null }[]
+  hearing: Hearing
+}
+
+export function adminPrompt(question: string, answers: { label: string; text: string }[], meeting?: MeetingSoFar): string {
   const labels = answers.map((a) => a.label)
   const labelList = labels.map((l) => `"${l}"`).join(', ')
   const blocks = answers.map((a) => `### Panelist ${a.label}\n\n${a.text.trim()}`).join('\n\n')
@@ -63,13 +139,32 @@ export function adminPrompt(question: string, answers: { label: string; text: st
   const scale = CONSENSUS_LEVELS.map(
     (level) => `    - ${level.min} to ${level.max}, ${level.label.toLowerCase()}: ${level.meaning}.`
   ).join('\n')
-  return `You are the ADMINISTRATOR of a panel of independent AI models. Each panelist answered the same question on its own, without seeing the others. Your job is to collect and organise their feedback faithfully. You are not a panelist: never put your own ideas into the factors.
+  const role = meeting
+    ? `You are the ADMINISTRATOR of a panel of AI models, and you chair its meeting. The panel has answered the earlier questions below, and you summed up each of those rounds. It has now been asked a follow-up. ${
+        meeting.hearing === 'all'
+          ? "Before answering it, each panelist read every panelist's earlier answers, so their answers to it are not independent of each other."
+          : 'Each panelist answered it on its own, having seen only its own earlier answers and none of the others.'
+      } Your job is to collect and organise their answers to the follow-up faithfully. You are not a panelist: never put your own ideas into the factors.`
+    : 'You are the ADMINISTRATOR of a panel of independent AI models. Each panelist answered the same question on its own, without seeing the others. Your job is to collect and organise their feedback faithfully. You are not a panelist: never put your own ideas into the factors.'
+  const history = meeting
+    ? `## The meeting so far
 
-## Question
+${meeting.earlier
+  .map(
+    (round, i) =>
+      `### Question ${i + 1}\n\n${round.question.trim()}\n\n### Your summary of the answers to question ${i + 1}\n\n${round.summary?.trim() || '(None: that round was not summed up.)'}`
+  )
+  .join('\n\n')}
+
+`
+    : ''
+  return `${role}
+
+${history}## ${meeting ? 'Follow-up question (this round)' : 'Question'}
 
 ${question.trim()}
 
-## Panelist answers (identities hidden)
+## Panelist answers${meeting ? ' to the follow-up' : ''} (identities hidden)
 
 ${blocks}
 
@@ -99,7 +194,7 @@ Return one JSON object with these fields:
       - A single number goes in "likely", with "low" and "high" null. A range without a most likely value leaves "likely" null. Use null for all three when the panelist gave no number for this quantity.
       - If a panelist gave one estimate for something other panelists split into several quantities, use it for each of them and say so in the note.
     - "note": at most 25 words: the assumptions the number rests on (batch size, sequence length, precision and so on), or why the panelist gave no number, if it said why. Use "" when the panelist did not address this quantity.
-- "summary_markdown": a 150 to 400 word synthesis in Markdown that answers the question from the panel's combined view. Lead with the points of consensus, then points only some panelists raised, then where they disagree. For numbers, give the spread of the panelists' estimates rather than a single value. Refer to panelists as "Panelist A" and so on.
+- "summary_markdown": a 150 to 400 word synthesis in Markdown that answers the ${meeting ? 'follow-up ' : ''}question from the panel's combined view. Lead with the points of consensus, then points only some panelists raised, then where they disagree. For numbers, give the spread of the panelists' estimates rather than a single value.${meeting ? " Where a panelist's view has moved since the earlier rounds, say how." : ''} Refer to panelists as "Panelist A" and so on.
 - "disagreements": places where panelists contradict each other, rank the same factor very differently, or give numbers that differ because they assumed different setups, as {"topic", "detail"}. Use [] if none.
 - "unique_insights": notable points only one panelist raised, as {"panelist", "point"}. Use [] if none.
 - "admin_additions": important points that NO panelist raised, from your own knowledge, kept separate so the matrix stays faithful to the panel. Use [] if none.

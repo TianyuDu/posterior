@@ -17,6 +17,7 @@ import {
   type AgentInfo,
   type AgentQuota,
   type AgentSettings,
+  type FollowUpInput,
   type MenuAction,
   type Run,
   type RunMode,
@@ -96,7 +97,8 @@ function defaultSettings(): Settings {
     runMode: 'terminal',
     reports: false,
     reportsFolder: '',
-    checkForUpdates: true
+    checkForUpdates: true,
+    hearEachOther: false
   }
 }
 
@@ -123,7 +125,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     runMode: (['terminal', 'headless'] as RunMode[]).includes(input.runMode as RunMode) ? (input.runMode as RunMode) : base.runMode,
     reports: typeof input.reports === 'boolean' ? input.reports : base.reports,
     reportsFolder: reportsFolderOf(input.reportsFolder),
-    checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates
+    checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates,
+    hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther
   }
 }
 
@@ -444,6 +447,22 @@ function assertSeatKey(key: unknown): string {
   throw new Error('Unknown seat')
 }
 
+/** A round of a run: 0 (also when not given) is the panel's question, n its n-th follow-up. */
+function assertRound(value: unknown): number {
+  if (value === undefined || value === null) return 0
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999) return value
+  throw new Error('Unknown round')
+}
+
+/** A follow-up from the renderer: a question, the seats to ask and what they hear. */
+function assertFollowUp(value: unknown): FollowUpInput {
+  const v = (value ?? {}) as Partial<FollowUpInput>
+  const question = typeof v.question === 'string' ? v.question : ''
+  if (question.length > 100_000) throw new Error('That question is too long.')
+  const seats = Array.isArray(v.seats) ? v.seats.slice(0, 12).map(assertSeatKey).filter((key) => key !== 'admin') : []
+  return { question, seats, hearing: v.hearing === 'all' ? 'all' : 'own' }
+}
+
 // Kimi's usage is fetched live (it starts its local server for a moment), so keep it briefly.
 let kimiCache: { at: number; value: AgentQuota } | null = null
 let kimiPending: Promise<AgentQuota> | null = null
@@ -590,16 +609,21 @@ function registerIpc(): void {
       files: Array.isArray(input?.files) ? input.files : undefined
     })
   )
-  ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown) =>
-    orchestrator.stopAgent(assertRunId(runId), assertSeatKey(key))
+  ipcMain.handle('run:follow-up', (_e, runId: unknown, input: unknown) =>
+    orchestrator.askFollowUp(assertRunId(runId), assertFollowUp(input))
   )
-  ipcMain.handle('run:summarize', (_e, runId: unknown) => orchestrator.summarizeNow(assertRunId(runId)))
-  ipcMain.handle('run:rerun-admin', (_e, runId: unknown, admin: unknown) =>
-    orchestrator.rerunAdmin(assertRunId(runId), assertSeat(admin))
+  ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown, round?: unknown) =>
+    orchestrator.stopAgent(assertRunId(runId), assertSeatKey(key), assertRound(round))
+  )
+  ipcMain.handle('run:summarize', (_e, runId: unknown, round?: unknown) =>
+    orchestrator.summarizeNow(assertRunId(runId), assertRound(round))
+  )
+  ipcMain.handle('run:rerun-admin', (_e, runId: unknown, admin: unknown, round?: unknown) =>
+    orchestrator.rerunAdmin(assertRunId(runId), assertSeat(admin), assertRound(round))
   )
   ipcMain.handle('run:end-sessions', (_e, runId: unknown) => orchestrator.endSessions(assertRunId(runId)))
-  ipcMain.handle('run:reopen', (_e, runId: unknown, key: unknown) =>
-    orchestrator.reopenSession(assertRunId(runId), assertSeatKey(key))
+  ipcMain.handle('run:reopen', (_e, runId: unknown, key: unknown, round?: unknown) =>
+    orchestrator.reopenSession(assertRunId(runId), assertSeatKey(key), assertRound(round))
   )
 
   // Terminals (fire-and-forget; unknown ids are ignored).

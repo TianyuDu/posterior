@@ -38,7 +38,10 @@ const ACTIVITY_NOUN: Record<ActivityKind, [string, string]> = {
 }
 
 interface Props {
+  /** The run as this pane's round sees it (roundView). */
   run: Run
+  /** 0: the panel's question; n: its n-th follow-up. */
+  round: number
   seatId: string
   label: string | undefined
   now: number
@@ -93,12 +96,17 @@ function seatAhead(run: Run, seatId: string): string | null {
   return ahead
 }
 
+/** A pane's element id, for scrolling to it: "pane-codex", or "pane-codex-r2" in the second follow-up. */
+export function paneId(seatId: string, round: number): string {
+  return `pane-${seatId}${round ? `-r${round}` : ''}`
+}
+
 export function AgentPane(props: Props) {
   return props.run.mode === 'terminal' ? <TerminalPane {...props} /> : <StreamPane {...props} />
 }
 
 /** Terminal mode: the agent's real CLI, live, with its collected answer one click away. */
-function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
+function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: Props) {
   const agent = run.agents[seatId]
   const meta = seatInfo(run, seatId)
   const alive = !!agent?.terminal?.alive
@@ -127,7 +135,7 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
 
   return (
     <section
-      id={`pane-${seatId}`}
+      id={paneId(seatId, round)}
       className={`pane terminal-pane status-${agent.status} ${collapsed ? 'collapsed' : ''} ${alive && agent.attention ? 'needs-you' : ''}`}
       style={{ '--agent': meta.color } as CSSProperties}
     >
@@ -177,7 +185,7 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
           <button
             className="icon-btn"
             title={agent.status === 'running' ? 'Stop this agent' : 'Close this terminal (the answer is kept)'}
-            onClick={() => void act(() => api.stopAgent(run.id, seatId))}
+            onClick={() => void act(() => api.stopAgent(run.id, seatId, round))}
           >
             <CircleStop size={15} />
           </button>
@@ -186,7 +194,7 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
             <button
               className="icon-btn pane-reopen"
               title="Reopen this conversation in a terminal"
-              onClick={() => void act(() => api.reopenSession(run.id, seatId))}
+              onClick={() => void act(() => api.reopenSession(run.id, seatId, round))}
             >
               <RotateCcw size={14} />
             </button>
@@ -222,7 +230,7 @@ function TerminalPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
 }
 
 /** Background mode: the CLI's streamed answer. */
-function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
+function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Props) {
   const agent = run.agents[seatId]
   const meta = seatInfo(run, seatId)
   const [showActivity, setShowActivity] = useState(false)
@@ -240,7 +248,7 @@ function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
 
   return (
     <section
-      id={`pane-${seatId}`}
+      id={paneId(seatId, round)}
       className={`pane status-${agent.status} ${collapsed ? 'collapsed' : ''}`}
       style={{ '--agent': meta.color } as CSSProperties}
     >
@@ -266,7 +274,7 @@ function StreamPane({ run, seatId, label, now, collapsed, onToggle }: Props) {
         {time && <span className="timer">{time}</span>}
         <ReportButton run={run} seatId={seatId} onError={setActionError} />
         {live && (
-          <button className="icon-btn" title="Stop this agent" onClick={() => void api.stopAgent(run.id, seatId)}>
+          <button className="icon-btn" title="Stop this agent" onClick={() => void api.stopAgent(run.id, seatId, round)}>
             <CircleStop size={15} />
           </button>
         )}

@@ -84,6 +84,8 @@ export interface Settings {
   reportsFolder: string
   /** Look for a newer release of the app by itself, at launch and now and then while it is open. */
   checkForUpdates: boolean
+  /** A follow-up gives each panelist every panelist's earlier answers, not only its own. */
+  hearEachOther: boolean
 }
 
 /** A release of the app newer than the one that is running. */
@@ -286,7 +288,41 @@ export interface Run {
   adminEffort?: string
   /** null while the administrator is still waiting for panelists. */
   admin: AdminRun | null
+  /** Follow-up questions, in the order they were asked: each is a round of its own after the panel's question. */
+  followUps?: FollowUp[]
 }
+
+/**
+ * What a panelist answering a follow-up is given of the earlier rounds:
+ * - own: the questions, and its own answers only;
+ * - all: the questions and every panelist's answers, under the panel's anonymous labels.
+ */
+export type Hearing = 'own' | 'all'
+
+/**
+ * A follow-up question, asked once the panel had finished. The seats asked answer it in a
+ * round of their own, and the administrator, chairing the panel, sums up their answers.
+ */
+export interface FollowUp {
+  question: string
+  askedAt: number
+  hearing: Hearing
+  /** Seat ids asked, in the panel's order. */
+  panel: string[]
+  /** Seat id -> that seat's answer to the follow-up. */
+  agents: Record<string, AgentRun>
+  adminAgent: AgentId
+  adminModel?: string
+  adminEffort?: string
+  /** null while the administrator is still waiting for the seats asked. */
+  admin: AdminRun | null
+}
+
+/**
+ * One round of a panel: a question, the seats asked, their answers and the administrator's
+ * report. The run itself is the first round; each follow-up is another.
+ */
+export type Round = Pick<Run, 'question' | 'panel' | 'agents' | 'adminAgent' | 'adminModel' | 'adminEffort' | 'admin'>
 
 /** One usage window of a subscription (e.g. "5 hours", "Week"). */
 export interface QuotaWindow {
@@ -321,6 +357,8 @@ export interface RunSummary {
   createdAt: number
   panel: AgentId[]
   status: RunStatus
+  /** How many follow-up questions the panel was asked. */
+  followUps: number
 }
 
 export interface StartRunInput {
@@ -337,6 +375,13 @@ export interface StartRunInput {
   files?: string[]
 }
 
+export interface FollowUpInput {
+  question: string
+  /** The seats to ask, by id: some or all of the panel's. */
+  seats: string[]
+  hearing: Hearing
+}
+
 export type MenuAction = 'new' | 'settings' | 'check-updates'
 
 export interface PosteriorApi {
@@ -347,9 +392,15 @@ export interface PosteriorApi {
   getRun(id: string): Promise<Run | null>
   deleteRun(id: string): Promise<void>
   startRun(input: StartRunInput): Promise<Run>
-  stopAgent(runId: string, seatId: string): Promise<void>
-  summarizeNow(runId: string): Promise<void>
-  rerunAdmin(runId: string, admin: SeatSpec): Promise<void>
+  /**
+   * Ask a finished panel a follow-up question: the seats asked answer it, each given the earlier
+   * rounds as `hearing` says, then the administrator sums up their answers.
+   */
+  askFollowUp(runId: string, input: FollowUpInput): Promise<Run>
+  /** `round`: 0 (the default) is the panel's question, n its n-th follow-up; the same below. */
+  stopAgent(runId: string, seatId: string, round?: number): Promise<void>
+  summarizeNow(runId: string, round?: number): Promise<void>
+  rerunAdmin(runId: string, admin: SeatSpec, round?: number): Promise<void>
   revealRunsFolder(): Promise<void>
   /** Ask the user for a folder with the system's dialog. null: cancelled. */
   chooseFolder(current?: string): Promise<string | null>
@@ -384,7 +435,7 @@ export interface PosteriorApi {
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
   endSessions(runId: string): Promise<void>
   /** Open an agent's saved conversation again in a terminal (claude --resume, codex resume, kimi -S). */
-  reopenSession(runId: string, seatId: string): Promise<void>
+  reopenSession(runId: string, seatId: string, round?: number): Promise<void>
   /** Show a terminal in a pane: the main process replies with a snapshot (reset) and then live output. */
   terminalAttach(id: string): void
   terminalDetach(id: string): void
@@ -415,10 +466,54 @@ export function seatDetail(seat: SeatSpec): string {
   return [seat.model.replace(/^[\w.-]+\//, ''), seat.effort].filter(Boolean).join(' · ')
 }
 
+/** The panel's rounds: its own question first, then each follow-up. */
+export function roundsOf(run: Run): Round[] {
+  return [run, ...(run.followUps ?? [])]
+}
+
+/** Round 0 is the panel's own question, round n its n-th follow-up. null: there is no such round. */
+export function roundOf(run: Run, round: number): Round | null {
+  return round === 0 ? run : (run.followUps?.[round - 1] ?? null)
+}
+
+/**
+ * The run as one of its rounds sees it: that round's question, seats asked, answers and report,
+ * with the panel's seats, labels and options, and no other round. Round 0 is the panel's question.
+ */
+export function roundView(run: Run, round: number): Run {
+  const followUp = round === 0 ? null : run.followUps?.[round - 1]
+  if (!followUp) return { ...run, followUps: undefined }
+  return {
+    ...run,
+    question: followUp.question,
+    createdAt: followUp.askedAt,
+    panel: followUp.panel,
+    agents: followUp.agents,
+    adminAgent: followUp.adminAgent,
+    adminModel: followUp.adminModel,
+    adminEffort: followUp.adminEffort,
+    admin: followUp.admin,
+    // A follow-up's answers are not saved as reports.
+    reportsDir: undefined,
+    followUps: undefined
+  }
+}
+
+function isAtWork(agent: AgentRun | null | undefined): boolean {
+  return !!agent && (agent.status === 'running' || agent.status === 'queued')
+}
+
+/** How one round stands: running while a seat or the administrator works, then done or failed. */
+export function roundStatus(round: Round): RunStatus {
+  if (Object.values(round.agents).some(isAtWork)) return 'running'
+  if (!round.admin) return 'error'
+  if (isAtWork(round.admin)) return 'running'
+  return round.admin.status === 'done' && round.admin.report ? 'done' : 'error'
+}
+
+/** Running while any round is at work; otherwise as its last round ended. */
 export function runStatus(run: Run): RunStatus {
-  const panel = Object.values(run.agents)
-  if (panel.some((a) => a && (a.status === 'running' || a.status === 'queued'))) return 'running'
-  if (!run.admin) return 'error'
-  if (run.admin.status === 'running' || run.admin.status === 'queued') return 'running'
-  return run.admin.status === 'done' && run.admin.report ? 'done' : 'error'
+  const rounds = roundsOf(run)
+  if (rounds.some((round) => roundStatus(round) === 'running')) return 'running'
+  return roundStatus(rounds[rounds.length - 1])
 }

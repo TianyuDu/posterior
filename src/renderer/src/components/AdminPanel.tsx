@@ -28,12 +28,20 @@ function deanonymize(text: string, run: Run): string {
 }
 
 interface Props {
+  /** The run as this report's round sees it (roundView). */
   run: Run
+  /** 0: the panel's question; n: its n-th follow-up, which the administrator chairs. */
+  round: number
   agents: AgentInfo[]
   now: number
 }
 
-export function AdminPanel({ run, agents, now }: Props) {
+/** The administrator's section's element id, for scrolling to it. */
+export function adminId(round: number): string {
+  return `admin-${round}`
+}
+
+export function AdminPanel({ run, round, agents, now }: Props) {
   const admin = run.admin
   const [tab, setTab] = useState<Tab>('overview')
   const [rerunWith, setRerunWith] = useState<AgentId>(run.adminAgent)
@@ -82,7 +90,7 @@ export function AdminPanel({ run, agents, now }: Props) {
   }
 
   return (
-    <section className="admin" style={{ '--agent': meta.color } as CSSProperties}>
+    <section className="admin" id={adminId(round)} style={{ '--agent': meta.color } as CSSProperties}>
       <header className="admin-head">
         <div className="admin-title">
           <span className="admin-icon" aria-hidden>
@@ -92,12 +100,22 @@ export function AdminPanel({ run, agents, now }: Props) {
             <div className="admin-name">Administrator</div>
             <div
               className="admin-sub"
-              title="The administrator reads every answer without knowing which model wrote it, then writes the summary and the matrix"
+              title={
+                round
+                  ? "The administrator chairs the follow-up: it reads the answers without knowing which model wrote which, then sums up what the panel thinks, in the light of the earlier rounds"
+                  : 'The administrator reads every answer without knowing which model wrote it, then writes the summary and the matrix'
+              }
             >
               <span className="agent-dot" /> {meta.name}
               {adminDetail && <span className="mono">{adminDetail}</span>}
               <UsageNote usage={admin?.usage} who={meta.name} className="admin-usage" />
-              {!report && <span className="admin-role">reads every answer without knowing which model wrote it, then writes the summary and the matrix</span>}
+              {!report && (
+                <span className="admin-role">
+                  {round
+                    ? 'chairs the follow-up: reads the answers without knowing which model wrote which, then sums up what the panel thinks'
+                    : 'reads every answer without knowing which model wrote it, then writes the summary and the matrix'}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -124,13 +142,13 @@ export function AdminPanel({ run, agents, now }: Props) {
             className="btn small"
             disabled={answered.length === 0}
             title={answered.length === 0 ? 'Wait until at least one agent has answered' : 'Stop the agents still running and summarize the answers so far'}
-            onClick={() => void act(() => api.summarizeNow(run.id))}
+            onClick={() => void act(() => api.summarizeNow(run.id, round))}
           >
             <Sparkles size={13} /> Summarize now
           </button>
         )}
         {adminLive && (
-          <button className="icon-btn" title="Stop the administrator" onClick={() => void act(() => api.stopAgent(run.id, 'admin'))}>
+          <button className="icon-btn" title="Stop the administrator" onClick={() => void act(() => api.stopAgent(run.id, 'admin', round))}>
             <CircleStop size={15} />
           </button>
         )}
@@ -152,7 +170,8 @@ export function AdminPanel({ run, agents, now }: Props) {
                     // Same CLI: keep its model and effort. Another CLI: its defaults.
                     rerunWith === run.adminAgent
                       ? { agent: rerunWith, model: run.adminModel ?? '', effort: run.adminEffort ?? '' }
-                      : { agent: rerunWith, model: '', effort: '' }
+                      : { agent: rerunWith, model: '', effort: '' },
+                    round
                   )
                 )
               }
