@@ -66,6 +66,8 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
   const questionLength = run.question.trim().length
   const questionSize = questionLength > 420 ? 'long' : questionLength > 150 ? 'medium' : ''
   const answered = run.panel.filter((id) => run.agents[id]?.status === 'done').length
+  // Whether a panelist has yet to answer (the administrator may still be working after the last one).
+  const toCome = run.panel.some((id) => ['queued', 'running'].includes(run.agents[id]?.status ?? ''))
   // What the panel's agents used together. The administrator's tokens are on its own header.
   const panelUsage = totalUsage(...run.panel.map((id) => run.agents[id]?.usage))
 
@@ -173,7 +175,7 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
           <div className="answers-copy-head">
             <span className="section-note">
               {answered === 1 ? 'The answer' : answered === 2 ? 'Both answers' : `All ${answered} answers`}, word for word, under {answered === 1 ? "its model's name" : "each model's name"}.
-              {live && ' Answers still to come are added as they arrive.'}
+              {live && toCome && ' Answers still to come are added as they arrive.'}
             </span>
             <span className="spacer" />
             <button className="btn small" onClick={() => void copyAnswers()}>
