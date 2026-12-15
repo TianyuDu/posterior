@@ -1,7 +1,7 @@
-import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
-import type { AgentId, AgentInfo, SeatSpec, Settings, StartRunInput } from '../../../shared/types'
-import { AGENT_META, api, errorMessage } from '../lib'
+import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
+import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Paperclip, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
+import { AGENT_META, api, errorMessage, fileSize } from '../lib'
 import { Logo } from './Logo'
 import { SeatMenu, modelLabel } from './SeatMenu'
 
@@ -37,11 +37,13 @@ interface Props {
   agents: AgentInfo[]
   settings: Settings
   draft: string
+  /** Files to start with: the copies a panel kept, when its question is asked again. */
+  draftFiles?: string[]
   onStart(input: StartRunInput): Promise<void>
   onSettingsChange(next: Settings): void
 }
 
-export function Composer({ agents, settings, draft, onStart, onSettingsChange }: Props) {
+export function Composer({ agents, settings, draft, draftFiles, onStart, onSettingsChange }: Props) {
   const mode = settings.runMode
   // In terminal mode only CLIs with an interactive integration can join the panel.
   const usable = (a: AgentInfo | undefined) => !!a && a.installed && (mode !== 'terminal' || a.terminal)
@@ -67,6 +69,13 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
     const saved = loadSaved().folder
     return typeof saved === 'string' ? saved : ''
   })
+  // The files attached to this question. They go with the question, so they are not remembered.
+  const [files, setFiles] = useState<FileChoice[]>([])
+  const filesRef = useRef(files)
+  filesRef.current = files
+  // Files are being dragged over the question box.
+  const [dropping, setDropping] = useState(false)
+  const dragDepth = useRef(0)
   const [openMenu, setOpenMenu] = useState<number | 'admin' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +108,16 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
     setBusy(true)
     setError(null)
     try {
-      await onStart({ question: question.trim(), seats: activeSeats, research, admin, mode, folder: folder || undefined, reports })
+      await onStart({
+        question: question.trim(),
+        seats: activeSeats,
+        research,
+        admin,
+        mode,
+        folder: folder || undefined,
+        reports,
+        files: files.length > 0 ? files.map((f) => f.path) : undefined
+      })
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
@@ -115,6 +133,77 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
     }
   }
   const folderName = folder.split('/').filter(Boolean).pop() ?? folder
+
+  // Add files to the ones already attached. The main process checks the whole list (each file
+  // once, no folders, the limits), so a list that fails leaves the attached files as they were.
+  const attach = async (paths: string[], note: string | null = null) => {
+    setError(note)
+    if (paths.length === 0) return
+    try {
+      setFiles(await api.describeFiles([...filesRef.current.map((f) => f.path), ...paths]))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+  const chooseFiles = async () => {
+    try {
+      const chosen = await api.chooseFiles()
+      if (chosen) await attach(chosen)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+  /** Files handed to the window (dropped or pasted), as paths. Something with no place on disk is said, not attached. */
+  const attachHanded = (handed: File[]) => {
+    const paths = handed.map((file) => api.pathForFile(file)).filter(Boolean)
+    const left = handed.length - paths.length
+    void attach(
+      paths,
+      left === 0
+        ? null
+        : `${paths.length === 0 ? 'That' : left === 1 ? 'One of those' : `${left} of those`} can't be attached: only files saved on this Mac can be. Save ${left === 1 ? 'it' : 'them'} as ${left === 1 ? 'a file' : 'files'} first.`
+    )
+  }
+  const removeFile = (path: string) => {
+    setError(null)
+    setFiles((cur) => cur.filter((f) => f.path !== path))
+  }
+  // Asking a question again brings its files along.
+  useEffect(() => {
+    if (draftFiles?.length) void attach(draftFiles)
+    // Once: each question handed over gets a composer of its own.
+  }, [])
+  const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+  const onDragEnter = (e: DragEvent) => {
+    if (!carriesFiles(e)) return
+    e.preventDefault()
+    dragDepth.current += 1
+    setDropping(true)
+  }
+  const onDragOver = (e: DragEvent) => {
+    if (!carriesFiles(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+  const onDragLeave = (e: DragEvent) => {
+    if (!carriesFiles(e)) return
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDropping(false)
+  }
+  const onDrop = (e: DragEvent) => {
+    if (!carriesFiles(e)) return
+    e.preventDefault()
+    dragDepth.current = 0
+    setDropping(false)
+    attachHanded(Array.from(e.dataTransfer.files))
+  }
+  // A file copied in Finder and pasted into the question is attached; pasted text is left alone.
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(e.clipboardData.files)
+    if (pasted.length === 0 || !pasted.some((file) => api.pathForFile(file))) return
+    e.preventDefault()
+    attachHanded(pasted)
+  }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -144,15 +233,38 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
           </p>
         </div>
 
-        <div className="composer-card">
+        <div
+          className={`composer-card ${dropping ? 'dropping' : ''}`}
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
           <textarea
             autoFocus
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             placeholder="Ask anything… e.g. What matters most when opening a bubble tea shop?"
             spellCheck
           />
+
+          {files.length > 0 && (
+            <div className="attached-files">
+              {files.map((file) => (
+                <span key={file.path} className="file-chip" title={`${file.path}\nThe agents read a copy of this file, made when you ask.`}>
+                  <Paperclip size={12} />
+                  <span className="file-name">{file.name}</span>
+                  <span className="file-size">{fileSize(file.size)}</span>
+                  <button className="file-remove" title={`Don't attach ${file.name}`} aria-label={`Don't attach ${file.name}`} onClick={() => removeFile(file.path)}>
+                    <X size={11} strokeWidth={2.5} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {dropping && <div className="drop-note">Drop to attach</div>}
 
           <div className="composer-row panel-row">
             <span className="row-label">Panel</span>
@@ -276,6 +388,14 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
               )}
             </div>
             <button
+              className={`toggle-chip ${files.length > 0 ? 'on' : ''}`}
+              onClick={() => void chooseFiles()}
+              title={`Attach files to the question (up to ${ATTACH_MAX_FILES}): a draft, a proposal, a table. You can also drop them on the question box. Posterior copies them when you ask, and the agents read the copies, without changing them; your own files are not touched.`}
+            >
+              <Paperclip size={14} />
+              {files.length === 0 ? 'Attach files' : files.length === 1 ? '1 file' : `${files.length} files`}
+            </button>
+            <button
               className={`toggle-chip ${reports ? 'on' : ''}`}
               onClick={() => onSettingsChange({ ...settings, reports: !reports })}
               title={
@@ -325,7 +445,8 @@ export function Composer({ agents, settings, draft, onStart, onSettingsChange }:
 
         {kimiInBackground && (
           <div className="warning-box">
-            <TriangleAlert size={14} /> Kimi Code&rsquo;s subscription is for interactive use only. To include Kimi, switch to
+            <TriangleAlert size={14} /> Kimi Code&rsquo;s subscription is for interactive use only
+            {files.length > 0 && ', and in the background Kimi can\u2019t read attached files'}. To include Kimi, switch to
             Terminals.
           </div>
         )}

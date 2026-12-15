@@ -40,6 +40,11 @@ export interface InvocationContext {
    * its files, never change them. The driver's own files still go in `cwd`.
    */
   folder?: string
+  /**
+   * The folder of files attached to the question (the app's copies): the CLI may
+   * read them wherever it runs, never change them.
+   */
+  filesDir?: string
   research: boolean
   model: string
   /** Reasoning effort ('' = the CLI's default). */
@@ -103,6 +108,8 @@ export interface InteractiveContext {
   cwd: string
   /** A folder the user chose for the panelists: the CLI may read its files, never change them. */
   folder?: string
+  /** The folder of files attached to the question (the app's copies): the CLI may read them. */
+  filesDir?: string
   /** A fresh UUID, for CLIs that let us choose the session id. */
   sessionId: string
   /** Claude Code: session-only settings (JSON) that add Posterior's status line for plan usage. */
@@ -140,10 +147,10 @@ export interface InteractiveSpec {
 // ---------------------------------------------------------------------------
 // helpers
 
-/** Claude Code's tools for a seat: reading in a chosen folder, the web in research mode, or none. */
-function claudeTools(ctx: { folder?: string; research: boolean; role: 'panelist' | 'admin' }): string {
+/** Claude Code's tools for a seat: reading in a chosen folder or the attached files, the web in research mode, or none. */
+function claudeTools(ctx: { folder?: string; filesDir?: string; research: boolean; role: 'panelist' | 'admin' }): string {
   const tools: string[] = []
-  if (ctx.folder && ctx.role === 'panelist') tools.push('Read', 'Glob', 'Grep')
+  if ((ctx.folder || ctx.filesDir) && ctx.role === 'panelist') tools.push('Read', 'Glob', 'Grep')
   if (ctx.research && ctx.role === 'panelist') tools.push('WebSearch', 'WebFetch')
   return tools.join(',')
 }
@@ -225,6 +232,8 @@ const claude: AgentDriver = {
     // claude [options] -- "<prompt>": the interactive UI, starting with our message.
     args(ctx) {
       const args = ['--session-id', ctx.sessionId, '--strict-mcp-config']
+      // Before --tools: --add-dir takes every value up to the next option.
+      if (ctx.filesDir) args.push('--add-dir', ctx.filesDir)
       const tools = claudeTools(ctx)
       if (tools) args.push(`--tools=${tools}`, `--allowedTools=${tools}`)
       else args.push('--tools=')
@@ -249,6 +258,8 @@ const claude: AgentDriver = {
       '--no-session-persistence',
       '--strict-mcp-config'
     ]
+    // Before --tools: --add-dir takes every value up to the next option.
+    if (ctx.filesDir) args.push('--add-dir', ctx.filesDir)
     // The administrator was always given the web tools in research mode; keep that.
     const tools = claudeTools({ ...ctx, role: 'panelist' })
     if (tools) args.push('--tools', tools, '--allowedTools', tools, '--permission-prompts', 'none')
@@ -355,8 +366,9 @@ const codex: AgentDriver = {
       // TODO: make research mode more reliable. Codex's web searches can time out
       // (e.g. without its code-mode host) and it silently answers from knowledge.
       if (ctx.research && ctx.role === 'panelist') args.push('-c', 'web_search="cached"')
-      // Codex reads files through its command host, so it stays on in a folder the user chose.
-      else if (ctx.folder) args.push('-c', 'web_search="disabled"')
+      // Codex reads files through its command host, so it stays on in a folder the user chose, and
+      // for attached files. Its read-only sandbox lets it read them where they are.
+      else if (ctx.folder || ctx.filesDir) args.push('-c', 'web_search="disabled"')
       else args.push('--disable', 'code_mode_host', '-c', 'web_search="disabled"')
       if (ctx.model) args.push('-m', ctx.model)
       if (ctx.effort) args.push('-c', `model_reasoning_effort="${ctx.effort}"`)
@@ -390,7 +402,7 @@ const codex: AgentDriver = {
     ]
     if (ctx.research) {
       args.push('-c', 'web_search="cached"')
-    } else if (ctx.folder) {
+    } else if (ctx.folder || ctx.filesDir) {
       args.push('-c', 'web_search="disabled"', '--ephemeral')
     } else {
       args.push('--disable', 'code_mode_host', '-c', 'web_search="disabled"', '--ephemeral')
@@ -521,6 +533,7 @@ const geminiCli: AgentDriver = {
     // replace the owner's own policy files rather than add to them.
     args(ctx) {
       const args = ['--session-id', ctx.sessionId]
+      if (ctx.filesDir) args.push(`--include-directories=${ctx.filesDir}`)
       if (ctx.model) args.push('-m', ctx.model)
       args.push(...ctx.extraArgs, `--prompt-interactive=${ctx.prompt}`)
       return args
@@ -535,6 +548,7 @@ const geminiCli: AgentDriver = {
   },
   invocation(ctx) {
     const args = ['-p', ctx.prompt]
+    if (ctx.filesDir) args.push(`--include-directories=${ctx.filesDir}`)
     if (ctx.model) args.push('-m', ctx.model)
     args.push(...ctx.extraArgs)
     return { args, stdin: null }
@@ -562,6 +576,7 @@ const antigravity: AgentDriver = {
     // seat runs in a folder of its own (see agyReader).
     args(ctx) {
       const args: string[] = []
+      if (ctx.filesDir) args.push(`--add-dir=${ctx.filesDir}`)
       if (ctx.model) args.push('--model', ctx.model)
       if (ctx.effort) args.push('--effort', ctx.effort)
       args.push(...ctx.extraArgs, `--prompt-interactive=${ctx.prompt}`)
@@ -573,6 +588,7 @@ const antigravity: AgentDriver = {
   },
   invocation(ctx) {
     const args = ['--print', ctx.prompt]
+    if (ctx.filesDir) args.push(`--add-dir=${ctx.filesDir}`)
     if (ctx.model) args.push('--model', ctx.model)
     if (ctx.effort) args.push('--effort', ctx.effort)
     args.push(...ctx.extraArgs)
@@ -662,6 +678,7 @@ const kimi: AgentDriver = {
     // input box is up. Its permission mode is "manual": tools wait for approval.
     args(ctx) {
       const args: string[] = []
+      if (ctx.filesDir) args.push('--add-dir', ctx.filesDir)
       if (ctx.model) args.push('-m', ctx.model)
       args.push(...ctx.extraArgs)
       return args

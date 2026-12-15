@@ -4,15 +4,24 @@ import type { AdminReport, ConsensusRating, EstimateQuantity, MatrixFactor } fro
 /**
  * The question each panelist receives. Only the format is fixed, never the content.
  * `report`: the answer is saved as a file (see reports.ts), so it is asked for at full length.
+ * `files`: the paths of the files attached to the question, which the panelist may read.
  */
 export function panelistPrompt(
   question: string,
   research: boolean,
   askForRanking: boolean,
   inFolder = false,
-  report = false
+  report = false,
+  files: string[] = []
 ): string {
   const guidance: string[] = []
+  if (files.length > 0) {
+    // Copies the app keeps for this panel (see attachments.ts), named by their full paths.
+    const one = files.length === 1
+    guidance.push(
+      `${one ? 'This file is' : 'These files are'} attached to the question:\n${files.map((file) => `- ${file}`).join('\n')}\nRead ${one ? 'it' : 'them'} before you answer, with read-only commands if that is how you read files. ${one ? 'It is a copy' : 'They are copies'} made for this question: do not change, create or delete anything, and do not run anything else.`
+    )
+  }
   if (inFolder) {
     guidance.push(
       'You are running in the folder this question is about. Look at its files as needed to answer: you may list, read and search them, with read-only commands if that is how you read files. Do not change, create or delete anything, and do not run anything else.'
@@ -38,7 +47,7 @@ export function panelistPrompt(
   guidance.push(
     research
       ? 'You may search the web to check facts. Cite the sources you rely on as inline Markdown links.'
-      : inFolder
+      : inFolder || files.length > 0
         ? 'Do not browse the web.'
         : 'Answer from your own knowledge. Do not use tools, browse, or run commands.'
   )

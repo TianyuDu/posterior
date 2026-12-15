@@ -79,6 +79,7 @@ export function reportDocument(run: Run, seatId: string, name: string, answer: s
     `- Asked: ${stamp(run.createdAt)}`,
     `- Web search: ${run.research ? 'on' : 'off'}`,
     ...(run.folder ? [`- Folder: ${path.basename(run.folder)}`] : []),
+    ...(run.files?.length ? [`- Attached: ${run.files.map((file) => file.name).join(', ')}`] : []),
     '- Saved by Posterior, as the panelist wrote it.'
   ]
   return `${question}\n\n${facts.join('\n')}\n\n---\n\n${answer.trim()}\n`

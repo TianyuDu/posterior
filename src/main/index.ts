@@ -27,6 +27,7 @@ import {
   runStatus
 } from '../shared/types'
 import { DRIVERS, driverFor } from './agents'
+import { describeFiles, removeAttachments } from './attachments'
 import { openDevWindow, type DevWindow } from './devWindow'
 import { agentEnv, commandVersion, which } from './env'
 import { Orchestrator } from './orchestrator'
@@ -164,6 +165,26 @@ async function revealReports(runId: unknown, key: unknown, folder: unknown): Pro
   }
   if (file) throw new Error(`The report is no longer at ${file}. It may have been moved or deleted.`)
   const failed = await shell.openPath(run.reportsDir)
+  if (failed) throw new Error(failed)
+}
+
+/** The folder that holds the copies of attached files, one folder per run. */
+function attachmentsRoot(): string {
+  return path.join(app.getPath('userData'), 'attachments')
+}
+
+/** Show the copies of a run's attached files in Finder. The path comes from the saved run, never from the window. */
+async function revealAttachments(runId: unknown): Promise<void> {
+  const id = assertRunId(runId)
+  const run = orchestrator.get(id) ?? store.readRun(id)
+  if (!run?.filesDir || !run.files?.length) throw new Error('This panel has no attached files.')
+  if (!fs.existsSync(run.filesDir)) throw new Error('The copies of the attached files are no longer there.')
+  const only = run.files.length === 1 ? path.join(run.filesDir, path.basename(run.files[0].name)) : null
+  if (only && fs.existsSync(only)) {
+    shell.showItemInFolder(only)
+    return
+  }
+  const failed = await shell.openPath(run.filesDir)
   if (failed) throw new Error(failed)
 }
 
@@ -507,6 +528,12 @@ function registerIpc(): void {
     if (live && runStatus(live) === 'running') throw new Error('Stop the run before deleting it.')
     orchestrator.discard(runId) // closes its terminals
     store.deleteRun(runId)
+    // The copies of its attached files are the app's own, and go with it.
+    try {
+      removeAttachments(attachmentsRoot(), runId)
+    } catch (err) {
+      console.error('Could not delete the attached files of a run', err)
+    }
     send('runs:changed')
   })
   ipcMain.handle('runs:reveal', () => shell.openPath(store.runsDir).then(() => undefined))
@@ -530,6 +557,17 @@ function registerIpc(): void {
     const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
   })
+  ipcMain.handle('files:choose', async () => {
+    const options = {
+      title: 'Attach files to the question',
+      buttonLabel: 'Attach',
+      properties: ['openFile' as const, 'multiSelections' as const]
+    }
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths
+  })
+  ipcMain.handle('files:describe', (_e, paths?: unknown) => describeFiles(paths))
+  ipcMain.handle('files:reveal', (_e, runId?: unknown) => revealAttachments(runId))
   ipcMain.handle('reports:reveal', (_e, runId?: unknown, key?: unknown, folder?: unknown) => revealReports(runId, key, folder))
   ipcMain.handle('quota:get', (_e, refresh?: boolean) => readQuotas(!!refresh))
   ipcMain.handle('update:check', (_e, manual?: unknown) => checkForUpdate(manual === true))
@@ -547,7 +585,9 @@ function registerIpc(): void {
       admin: assertSeat(input?.admin),
       mode: input?.mode === 'headless' ? 'headless' : 'terminal',
       folder: assertFolder(input?.folder),
-      reports: !!input?.reports
+      reports: !!input?.reports,
+      // Checked again where the panel starts (describeFiles), just before they are copied.
+      files: Array.isArray(input?.files) ? input.files : undefined
     })
   )
   ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown) =>
@@ -589,6 +629,7 @@ app.whenReady().then(() => {
     workspaceRoot: path.join(app.getPath('userData'), 'workspaces'),
     terminals,
     reportsRoot: reportsDir,
+    attachmentsRoot: attachmentsRoot(),
     claudeSettings: () => claudeStatusLineSettings(path.join(app.getPath('userData'), 'quota')),
     settings: () => settings,
     resolveBin,

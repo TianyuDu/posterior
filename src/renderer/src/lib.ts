@@ -102,3 +102,11 @@ export function errorMessage(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err)
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
+
+/** "840 B", "12 KB", "3.4 MB": a file's size, as Finder would round it. */
+export function fileSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 999_500) return `${Math.round(bytes / 1000)} KB`
+  const mb = bytes / 1_000_000
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+}

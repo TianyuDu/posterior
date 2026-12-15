@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, PanelLeft, RotateCcw, Settings as SettingsIcon, Trash } from 'lucide-react'
-import { runStatus, type AgentInfo, type AgentQuota, type Run, type RunSummary, type Settings, type StartRunInput } from '../../shared/types'
+import { attachedPaths, runStatus, type AgentInfo, type AgentQuota, type Run, type RunSummary, type Settings, type StartRunInput } from '../../shared/types'
 import { Composer } from './components/Composer'
 import { RunView } from './components/RunView'
 import { SettingsSheet } from './components/SettingsSheet'
@@ -14,14 +14,14 @@ const SIDEBAR_KEY = 'consensus.sidebar.hidden'
 /** Whether the minimal view is on, remembered on this Mac. */
 const MINIMAL_KEY = 'consensus.minimal'
 
-type View = { kind: 'new'; draft: string; key: number } | { kind: 'run'; id: string }
+type View = { kind: 'new'; draft: string; files: string[]; key: number } | { kind: 'run'; id: string }
 
 export default function App() {
   const [agents, setAgents] = useState<AgentInfo[] | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [quotas, setQuotas] = useState<AgentQuota[]>([])
-  const [view, setView] = useState<View>({ kind: 'new', draft: '', key: 0 })
+  const [view, setView] = useState<View>({ kind: 'new', draft: '', files: [], key: 0 })
   const [run, setRun] = useState<Run | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -85,9 +85,9 @@ export default function App() {
     }
   }, [refreshQuotas])
 
-  const newPanel = useCallback((draft = '') => {
+  const newPanel = useCallback((draft = '', files: string[] = []) => {
     setRun(null)
-    setView((v) => ({ kind: 'new', draft, key: (v.kind === 'new' ? v.key : 0) + 1 }))
+    setView((v) => ({ kind: 'new', draft, files, key: (v.kind === 'new' ? v.key : 0) + 1 }))
   }, [])
 
   useEffect(() => {
@@ -192,7 +192,7 @@ export default function App() {
           <div className="toolbar-actions no-drag" ref={lens}>
             {run && (
               <>
-                <button className="btn ghost small" onClick={() => newPanel(run.question)} title="Start a new panel with this question">
+                <button className="btn ghost small" onClick={() => newPanel(run.question, attachedPaths(run))} title="Start a new panel with this question">
                   <RotateCcw size={13} /> Ask again
                 </button>
                 <button
@@ -239,6 +239,7 @@ export default function App() {
               agents={agents}
               settings={settings}
               draft={view.draft}
+              draftFiles={view.files}
               onStart={startRun}
               onSettingsChange={(next) => {
                 setSettings(next)

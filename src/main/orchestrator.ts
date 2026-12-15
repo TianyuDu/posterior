@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   AGENT_IDS,
+  attachedPaths,
   runStatus,
   type AdminRun,
   type AgentId,
@@ -26,6 +27,7 @@ import {
   type InvocationContext,
   type StreamSink
 } from './agents'
+import { attachmentsDir, copyAttachments, describeFiles } from './attachments'
 import { agentEnv, splitArgs } from './env'
 import { modelCatalog } from './models'
 import { startProcess, type ProcessHandle, type ProcessResult } from './process'
@@ -48,6 +50,8 @@ export interface OrchestratorDeps {
   terminals: TerminalManager
   /** The folder reports are saved in: each panel that saves them gets a folder of its own inside it. */
   reportsRoot(): string
+  /** Root for the copies of attached files: each run that has any gets a folder of its own inside it. */
+  attachmentsRoot: string
   /** Claude Code: session-only settings adding a status line that records plan usage. */
   claudeSettings?(): string | null
   settings(): Settings
@@ -183,6 +187,7 @@ export class Orchestrator {
     if (!question) throw new Error('Ask a question first.')
     if (specs.length === 0) throw new Error('Pick at least one agent for the panel.')
     if (!AGENT_IDS.includes(input.admin.agent)) throw new Error('Pick an administrator.')
+    const attached = describeFiles(input.files)
 
     // Seat ids: the CLI id for its first seat, then "claude-2", "claude-3", ...
     const seats: Record<string, Seat> = {}
@@ -218,6 +223,12 @@ export class Orchestrator {
     for (const id of panel) run.agents[id] = newAgentRun(seats[id].agent)
     // The folder is made when the first report is saved, so a panel nobody answers leaves none.
     if (input.reports) run.reportsDir = runReportsDir(this.deps.reportsRoot(), run)
+    // The panelists read copies, made now: what is attached is what was on disk when the panel was asked.
+    if (attached.length > 0) {
+      const dir = attachmentsDir(this.deps.attachmentsRoot, run.id)
+      run.files = await copyAttachments(dir, attached)
+      run.filesDir = dir
+    }
 
     // Only the panels still in progress keep their terminals open; finished ones
     // keep their answers, and their conversations can be reopened.
@@ -407,6 +418,9 @@ export class Orchestrator {
     const settings = this.deps.settings()
     const seat = seatOf(state.run, seatId)
     const agentSettings = settings.agents[seat.agent]
+    // The copies of the attached files, if the question came with any.
+    const files = attachedPaths(state.run)
+    const filesDir = files.length > 0 ? state.run.filesDir : undefined
     await this.execute(
       state,
       seatId,
@@ -419,9 +433,11 @@ export class Orchestrator {
           state.run.research,
           settings.askForRanking,
           !!state.run.folder,
-          !!state.run.reportsDir
+          !!state.run.reportsDir,
+          files
         ),
         folder: state.run.folder,
+        filesDir,
         research: state.run.research,
         model: seat.model || agentSettings.model.trim(),
         effort: seat.effort,
@@ -806,6 +822,7 @@ export class Orchestrator {
       extraArgs: base.extraArgs,
       cwd,
       folder: base.folder,
+      filesDir: base.filesDir,
       sessionId: randomUUID(),
       claudeSettings: driver.id === 'claude' ? (this.safeClaudeSettings() ?? undefined) : undefined
     }

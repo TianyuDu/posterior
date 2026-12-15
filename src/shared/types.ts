@@ -232,6 +232,26 @@ export interface AdminRun extends AgentRun {
   panelists: string[]
 }
 
+/** The most files one question can carry, and the most they can weigh together. */
+export const ATTACH_MAX_FILES = 20
+export const ATTACH_MAX_BYTES = 100 * 1024 * 1024
+
+/** A file on disk that the composer is about to attach. */
+export interface FileChoice {
+  /** Absolute path of the original. */
+  path: string
+  name: string
+  /** In bytes. */
+  size: number
+}
+
+/** A file attached to a run: the app's own copy, by its name in the run's `filesDir`. */
+export interface AttachedFile {
+  name: string
+  /** In bytes. */
+  size: number
+}
+
 export interface Run {
   id: string
   question: string
@@ -246,6 +266,12 @@ export interface Run {
    * Markdown file in this folder. None: the answers stay in the app.
    */
   reportsDir?: string
+  /**
+   * The files attached to the question: copies the app made when the panel started, in
+   * `filesDir`, a folder of its own. The panelists could read them; the originals were not touched.
+   */
+  files?: AttachedFile[]
+  filesDir?: string
   /** Seat ids, in display order. */
   panel: string[]
   /** Seat id -> what it runs. Runs saved before seats existed have none: their seat ids are agent ids. */
@@ -307,6 +333,8 @@ export interface StartRunInput {
   folder?: string
   /** Ask the panelists for a detailed report, and save each one as a file in the reports folder. */
   reports?: boolean
+  /** Absolute paths of files to attach: the app copies them, and the panelists read the copies. */
+  files?: string[]
 }
 
 export type MenuAction = 'new' | 'settings' | 'check-updates'
@@ -332,6 +360,17 @@ export interface PosteriorApi {
    * the folder all reports go to (`folder`: the one being chosen in Settings, not yet saved).
    */
   revealReports(runId?: string, seatId?: string, folder?: string): Promise<void>
+  /** Ask the user for files to attach with the system's dialog. Their paths, or null: cancelled. */
+  chooseFiles(): Promise<string[] | null>
+  /**
+   * Check files before attaching them, and give their names and sizes. Each file comes back once.
+   * Rejects with the reason when one can't be attached (a folder, a file that is gone, too many, too large).
+   */
+  describeFiles(paths: string[]): Promise<FileChoice[]>
+  /** Where a file dropped on the window, or pasted into it, is on disk ('' when it has no place there). */
+  pathForFile(file: File): string
+  /** Show the copies of a run's attached files in Finder. */
+  revealAttachments(runId: string): Promise<void>
   /** Plan usage per installed agent CLI (Kimi's is fetched live; refresh skips the short cache). */
   getQuotas(refresh?: boolean): Promise<AgentQuota[]>
   /**
@@ -355,6 +394,12 @@ export interface PosteriorApi {
   onRunUpdate(cb: (run: Run) => void): () => void
   onRunsChanged(cb: () => void): () => void
   onMenu(cb: (action: MenuAction) => void): () => void
+}
+
+/** The files attached to a run, as the paths of the app's copies (none: no files, or a run from before they existed). */
+export function attachedPaths(run: Pick<Run, 'files' | 'filesDir'>): string[] {
+  const dir = run.filesDir
+  return dir && run.files ? run.files.map((file) => `${dir}/${file.name}`) : []
 }
 
 /** The seat behind a seat id (runs saved before seats existed: the seat id is the agent id). */

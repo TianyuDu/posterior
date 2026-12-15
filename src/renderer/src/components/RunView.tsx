@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Brain, Check, ChevronsDownUp, ChevronsUpDown, Copy, FileText, FolderOpen, Globe, Hand, SquareTerminal, X } from 'lucide-react'
+import { Brain, Check, ChevronsDownUp, ChevronsUpDown, Copy, FileText, FolderOpen, Globe, Hand, Paperclip, SquareTerminal, X } from 'lucide-react'
 import { runStatus, type AgentInfo, type Run } from '../../../shared/types'
 import { answersText } from '../../../shared/answers'
 import { totalUsage } from '../../../shared/usage'
-import { api, errorMessage, seatInfo, timeAgo, useNow } from '../lib'
+import { api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel } from './AdminPanel'
 import { AgentPane } from './AgentPane'
 import { usageDetails, usageLabel } from './Usage'
@@ -48,6 +48,11 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
     setReportsError(null)
     api.revealReports(run.id).catch((err) => setReportsError(errorMessage(err)))
   }
+  const attached = run.files ?? []
+  const showAttached = () => {
+    setReportsError(null)
+    api.revealAttachments(run.id).catch((err) => setReportsError(errorMessage(err)))
+  }
   const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
   const isCollapsed = (seatId: string) =>
     !waitsForYou(seatId) && (manual[seatId] ?? (!live && run.agents[seatId]?.status === 'done'))
@@ -91,6 +96,16 @@ export function RunView({ run, agents }: { run: Run; agents: AgentInfo[] }) {
               <FolderOpen size={12} />
               {run.folder.split('/').filter(Boolean).pop()}
             </span>
+          )}
+          {attached.length > 0 && (
+            <button
+              className="meta-chip meta-button"
+              title={`Attached to the question:\n${attached.map((f) => `${f.name} (${fileSize(f.size)})`).join('\n')}\nThe agents read copies that Posterior keeps with this panel. Click to show ${attached.length === 1 ? 'the copy' : 'them'} in Finder.`}
+              onClick={showAttached}
+            >
+              <Paperclip size={12} />
+              <span className="folder-name">{attached.length === 1 ? attached[0].name : `${attached.length} files attached`}</span>
+            </button>
           )}
           {run.reportsDir && (
             <span className="meta-chip" title={`Each agent was asked for a detailed report, saved in ${run.reportsDir}`}>

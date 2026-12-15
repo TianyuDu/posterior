@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type { PosteriorApi, MenuAction, Run } from '../shared/types'
 
 function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
@@ -24,6 +24,17 @@ const api: PosteriorApi = {
   chooseFolder: (current) => ipcRenderer.invoke('folder:choose', current),
   chooseReportsFolder: (current) => ipcRenderer.invoke('reports:choose', current),
   revealReports: (runId, seatId, folder) => ipcRenderer.invoke('reports:reveal', runId, seatId, folder),
+  chooseFiles: () => ipcRenderer.invoke('files:choose'),
+  describeFiles: (paths) => ipcRenderer.invoke('files:describe', paths),
+  // The window never sees more of the disk than this: the path of a file its user handed it.
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
+  },
+  revealAttachments: (runId) => ipcRenderer.invoke('files:reveal', runId),
   getQuotas: (refresh) => ipcRenderer.invoke('quota:get', refresh),
   checkForUpdate: (manual) => ipcRenderer.invoke('update:check', manual),
   openUpdatePage: () => ipcRenderer.invoke('update:open'),
