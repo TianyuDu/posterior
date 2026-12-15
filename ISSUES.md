@@ -413,3 +413,7 @@ Asked whether to run one live background panel to check Copy answers (#96) with 
 ## #101 Attach files to a question (done, 2026-12-14)
 
 The owner asked for a way to attach files. The composer has an **Attach files** chip, and takes files dropped on the question box or pasted into it (up to 20 files, 100 MB together); when the panel starts, the app copies them into a folder of its own, and the panelists read those copies wherever they run, so the originals are never touched. A panel shows what was attached, **Ask again** brings the files along, and deleting a panel deletes its copies. Checked in a hidden copy with a stand-in agent (drop, remove, a folder refused, a chosen folder alongside, Ask again, delete) and with one live background panel, in which Claude Code and Codex each read the attached file and answered from it. Not tried: the file dialog, pasting, a live panel in terminals, Kimi and Gemini; in the background Kimi has no tool to read files with. This is the first half of idea 7: the table of issues by reviewer is not built.
+
+## #102 Open the new build for the owner to try attaching (done, 2026-12-14)
+
+The owner asked to see the build with file attaching. Their open copy runs from the checkout, so `main` was built into a scratch folder (the checkout's `out/` left alone) and opened in a normal window on a trial data folder that holds a copy of their settings and none of their saved panels.
