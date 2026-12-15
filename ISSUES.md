@@ -417,3 +417,7 @@ The owner asked for a way to attach files. The composer has an **Attach files** 
 ## #102 Open the new build for the owner to try attaching (done, 2026-12-14)
 
 The owner asked to see the build with file attaching. Their open copy runs from the checkout, so `main` was built into a scratch folder (the checkout's `out/` left alone) and opened in a normal window on a trial data folder that holds a copy of their settings and none of their saved panels.
+
+## #103 Follow-up questions to the panel, summed up by a chair (in progress, 2026-12-14)
+
+The owner wants to work a panel like a president with a council: ask, hear each expert, get one summary of what the panel thinks, then ask follow-ups that go back to the experts, and so on. A toggle decides whether each expert, answering a follow-up, sees only its own earlier answers or hears every expert's. Planned: a follow-up box under a finished panel that asks all or some of the seats, in the panel's mode, with the administrator as the chair who sums up each round.
