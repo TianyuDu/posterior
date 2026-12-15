@@ -409,3 +409,7 @@ After #98 the owner said to release, so that downloaded copies start looking for
 ## #100 A live panel to check Copy answers (done, 2026-12-14)
 
 Asked whether to run one live background panel to check Copy answers (#96) with real model names, the owner said to run it. One panel in a hidden copy on a fresh profile, in Background mode with reports off: Claude Code `sonnet` at low effort, Codex on its default model and Gemini `gemini-4-carbon`, with Claude Code `sonnet` as administrator, asked a short question. The field named each answer by its real model (`claude-sonnet-5-5-low`, the model Codex was left to choose, `gemini-4-carbon`), held each one word for word, grew as the answers arrived, and looked right in pictures of the hidden copy in light, dark and the minimal view; **Copy** handed on the same text to a recorder put in place of the clipboard. It showed one slip, now fixed: the note kept saying "Answers still to come are added as they arrive" after the last panelist had answered, while the administrator was still working (checked with stand-in agents and a slow administrator). Still untried: a live panel in terminals, Kimi, the real clipboard, and a window on screen.
+
+## #101 Attach files to a question (in progress, 2026-12-14)
+
+The owner asked for a way to attach files. The composer gets an Attach chip and takes files dropped on the question box; the panelists read copies the app keeps, never the originals.
