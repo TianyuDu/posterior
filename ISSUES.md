@@ -433,3 +433,7 @@ The owner wants a developer mode, a fast mode for testing the app: when it is on
 ## #106 Restart the trial window with developer mode (done, 2026-12-16)
 
 The owner asked to restart the trial window opened in #104 with the build that has developer mode (#105). No panel had been asked in it, so it was closed, `main` was built into its scratch folder again, and it was reopened in a normal window on the same trial data folder, with developer mode left off. The owner's own copy and the trial copy from #102 were left running.
+
+## #107 Close the old trial window from #102 (done, 2026-12-16)
+
+The owner asked to close the trial window opened in #102 for trying file attaching, now that the trial window from #104 runs a newer build. It held no panels and no agent terminals, so the app was quit; its trial data folder was left as it was, and the owner's own copy and the trial window from #106 kept running. The owner also asked what "#106" meant: it is the entry's number in this file, not a GitHub issue.
