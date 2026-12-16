@@ -445,3 +445,7 @@ The owner couldn't find the switch for developer mode (#105). It is only in the 
 ## #109 A developer mode switch in the question box (done, 2026-12-16)
 
 After looking for the developer mode switch (#108), the owner asked for it in the question box itself, so it can be switched there and not only in Settings, and said it is mainly for developing the app quickly. The question box and the follow-up box now have a **Developer mode off / on** chip next to the other options, amber while on. It is always there in a copy run from source, as the owner develops; in the download it shows only while the mode is on, so other people's question box doesn't gain it. Checked in a hidden copy: the chip in both boxes, switching both ways, and the setting saved.
+
+## #110 Restart the trial window with the developer mode chip (done, 2026-12-16)
+
+The owner asked to restart the trial window with the build that has the Developer mode chip in the question box (#109). No panel had been asked in it, so it was closed, `main` was built into its scratch folder again, and it was reopened on the same trial data folder, with developer mode left off. The owner's own copy was left running.
