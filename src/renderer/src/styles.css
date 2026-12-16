@@ -2898,6 +2898,31 @@ kbd {
   width: 10px;
 }
 
+/* The matrix's key: each sample with its meaning, the two pairs apart. */
+.matrix-legend {
+  gap: 6px 18px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Sample cells, a little smaller than the table's. */
+.legend-cells {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.legend-cells .rank-pill {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
 /* Ruled like a printed table: a heavy rule above and below, hairlines between rows. */
 .matrix-scroll {
   overflow-x: auto;

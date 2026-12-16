@@ -84,10 +84,25 @@ export function Matrix({ report, run, panelists }: { report: AdminReport; run: R
   return (
     <div className="matrix-wrap">
       <div className="matrix-toolbar">
-        <span className="legend">
-          <span className="rank-pill r1">1</span> the rank each model gave the factor
-          <span className="legend-sep" />
-          <span className="rank-missing">—</span> not mentioned
+        {/* A key, like a printed table's: sample cells in their own shades, then what they mean. */}
+        <span
+          className="legend matrix-legend"
+          title="Each row is a factor and each column a model. A cell is where that model ranked the factor in its answer, 1 being its most important; the darker the cell, the higher it ranked it."
+        >
+          <span className="legend-item">
+            <span className="legend-cells" aria-hidden>
+              <span className="rank-pill r1">1</span>
+              <span className="rank-pill r2">2</span>
+              <span className="rank-pill r2">3</span>
+            </span>
+            ranked 1st, 2nd, 3rd… by that model
+          </span>
+          <span className="legend-item">
+            <span className="rank-missing" aria-hidden>
+              —
+            </span>
+            not mentioned by that model
+          </span>
         </span>
         <span className="spacer" />
         <label className="check-inline">

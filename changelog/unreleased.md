@@ -12,6 +12,8 @@ Changes since `v0.1.0-alpha.4` (2026-12-14).
 
 - **Terminals start folded:** in terminal mode each agent's pane starts folded to its header, which shows its status, time and tokens, while it works too; click the header to see its terminal. A pane opens by itself when its agent waits for you (a trust or permission prompt) or has failed. The administrator's terminal is folded as well, behind the terminal button in its header. Tried with stand-in agents only. (#116)
 
+- **The matrix's key:** the line above the factor × model matrix now reads as a key: three sample cells, "ranked 1st, 2nd, 3rd… by that model", and "— not mentioned by that model". Pointing at it explains that a darker cell means the model ranked the factor higher. (#117)
+
 ## Fixed
 
 - **Copy answers:** the note above the text no longer says that answers are still to come once every panelist has answered and only the administrator is working. (#100)
