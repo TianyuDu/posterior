@@ -39,6 +39,7 @@ const api: PosteriorApi = {
   getQuotas: (refresh) => ipcRenderer.invoke('quota:get', refresh),
   checkForUpdate: (manual) => ipcRenderer.invoke('update:check', manual),
   openUpdatePage: () => ipcRenderer.invoke('update:open'),
+  fromSource: () => ipcRenderer.invoke('app:from-source'),
   endSessions: (runId) => ipcRenderer.invoke('run:end-sessions', runId),
   reopenSession: (runId, key, round) => ipcRenderer.invoke('run:reopen', runId, key, round),
   terminalAttach: (id) => ipcRenderer.send('term:attach', id),

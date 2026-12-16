@@ -275,7 +275,9 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
             For trying out Posterior itself. In developer mode every model, the administrator included, runs at its
             lowest thinking effort (low, where the model offers it), whatever its seat says, so a panel answers
             quickly. It holds for follow-ups and for running the administrator again. The answers are shallower, so turn
-            it off for real questions. Each model&rsquo;s chip shows the effort it ran with.
+            it off for real questions. Each model&rsquo;s chip shows the effort it ran with. The{' '}
+            <strong>Developer mode</strong> chip in the question box and the follow-up box switches it too: it is always
+            there when Posterior runs from source, and in the download it shows while the mode is on.
           </p>
           <div className="reports-settings">
             <label className="check-inline">

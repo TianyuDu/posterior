@@ -442,6 +442,6 @@ The owner asked to close the trial window opened in #102 for trying file attachi
 
 The owner couldn't find the switch for developer mode (#105). It is only in the trial window from #106: the owner's usual copy still runs a build from 2026-12-14, from before follow-ups and developer mode. In the trial window it is the last section of Settings, Developer, and the amber chip in the question box shows only once it is on. The mode keeps each seat's model and lowers only the effort. No code change.
 
-## #109 A developer mode switch in the question box (in progress, 2026-12-16)
+## #109 A developer mode switch in the question box (done, 2026-12-16)
 
-After looking for the developer mode switch (#108), the owner asked for it in the question box itself, so it can be switched there and not only in Settings.
+After looking for the developer mode switch (#108), the owner asked for it in the question box itself, so it can be switched there and not only in Settings, and said it is mainly for developing the app quickly. The question box and the follow-up box now have a **Developer mode off / on** chip next to the other options, amber while on. It is always there in a copy run from source, as the owner develops; in the download it shows only while the mode is on, so other people's question box doesn't gain it. Checked in a hidden copy: the chip in both boxes, switching both ways, and the setting saved.

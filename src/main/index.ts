@@ -598,6 +598,7 @@ function registerIpc(): void {
     if (!page) throw new Error('No newer release has been found.')
     await shell.openExternal(page)
   })
+  ipcMain.handle('app:from-source', () => !app.isPackaged)
   ipcMain.handle('run:start', (_e, input: StartRunInput) =>
     orchestrator.start({
       question: String(input?.question ?? ''),

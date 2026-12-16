@@ -444,6 +444,8 @@ export interface PosteriorApi {
   checkForUpdate(manual?: boolean): Promise<UpdateCheck>
   /** Open the download page of the newer release that was found, in the browser. */
   openUpdatePage(): Promise<void>
+  /** This copy runs from source (a build of the repository), not from the download. */
+  fromSource(): Promise<boolean>
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
   endSessions(runId: string): Promise<void>
   /** Open an agent's saved conversation again in a terminal (claude --resume, codex resume, kimi -S). */

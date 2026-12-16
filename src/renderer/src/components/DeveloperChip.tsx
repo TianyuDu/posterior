@@ -1,21 +1,48 @@
+import { useEffect, useState } from 'react'
 import { Zap } from 'lucide-react'
 import type { Settings } from '../../../shared/types'
+import { api } from '../lib'
+
+/** Whether this copy runs from source, as the app is developed: asked once. */
+let fromSource: Promise<boolean> | null = null
+
+function useFromSource(): boolean {
+  const [value, setValue] = useState(false)
+  useEffect(() => {
+    fromSource ??= api.fromSource().catch(() => false)
+    let live = true
+    void fromSource.then((answer) => {
+      if (live) setValue(answer)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  return value
+}
 
 /**
- * Shown wherever a question is asked while developer mode is on (Settings → Developer): it says
- * that every model runs at its lowest effort, and a click turns developer mode off.
+ * The switch for developer mode (Settings → Developer) where a question is asked: in the question
+ * box and the follow-up box. It is always there in a copy run from source, which is where the app
+ * is developed; in the download it shows only while developer mode is on, to turn it off.
  */
 export function DeveloperChip({ settings, onSettingsChange }: { settings: Settings; onSettingsChange(next: Settings): void }) {
-  if (!settings.developerMode) return null
+  const developing = useFromSource()
+  const on = settings.developerMode
+  if (!on && !developing) return null
   return (
     <button
-      className="toggle-chip on developer-chip"
-      aria-pressed
-      onClick={() => onSettingsChange({ ...settings, developerMode: false })}
-      title="Developer mode is on: every model, the administrator included, runs at its lowest thinking effort (low where the model takes it), so a test answers quickly. The answers are shallower than usual. Click to turn it off; Settings → Developer turns it on again."
+      className={`toggle-chip developer-chip ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      onClick={() => onSettingsChange({ ...settings, developerMode: !on })}
+      title={
+        on
+          ? 'Developer mode is on: every model, the administrator included, runs at its lowest thinking effort (low where the model takes it), so a test answers quickly. The answers are shallower than usual. Click to give each model the effort its seat says again.'
+          : 'Developer mode is off: each model runs at the effort its seat says. Click to run every model, the administrator included, at its lowest thinking effort, for quick tests of the app.'
+      }
     >
       <Zap size={14} />
-      Developer mode
+      {on ? 'Developer mode on' : 'Developer mode off'}
     </button>
   )
 }
