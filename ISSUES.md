@@ -429,3 +429,7 @@ The owner asked to have the build with follow-up questions (#103) opened for the
 ## #105 A developer mode that runs every model at low effort (done, 2026-12-16)
 
 The owner wants a developer mode, a fast mode for testing the app: when it is on, every model on the panel, the administrator included, runs at low thinking effort, so a test doesn't wait on long thinking. Settings → Developer now has the switch: while it is on, every model runs at its lowest effort ("low" where it offers it, else its lowest level) each time it starts, in new panels, follow-ups and re-runs, and an amber chip in the question box and the follow-up box says so and turns it off. Each answer records the effort it ran with, so panes, Copy answers and report names show it, and a panel that used developer mode says so under its question. Checked with the stand-in Claude Code in a hidden copy; the owner was not asked where the switch goes or whether it should apply to follow-ups of earlier panels.
+
+## #106 Restart the trial window with developer mode (done, 2026-12-16)
+
+The owner asked to restart the trial window opened in #104 with the build that has developer mode (#105). No panel had been asked in it, so it was closed, `main` was built into its scratch folder again, and it was reopened in a normal window on the same trial data folder, with developer mode left off. The owner's own copy and the trial copy from #102 were left running.
