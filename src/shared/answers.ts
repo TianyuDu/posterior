@@ -1,4 +1,4 @@
-import { seatOf, type Run } from './types'
+import { seatAsRan, type Run } from './types'
 
 /**
  * The panel's answers as one text to copy and paste elsewhere: each answer under
@@ -21,7 +21,8 @@ import { seatOf, type Run } from './types'
  * chosen for the seat; otherwise the agent ("codex").
  */
 export function modelName(run: Run, seatId: string): string {
-  const seat = seatOf(run, seatId)
+  // The effort it ran with: developer mode can lower the seat's.
+  const seat = seatAsRan(run, seatId)
   const agent = run.agents[seatId]
   // A conversation can use a second, smaller model on the side: the one that wrote the most is the seat's.
   const used = [...(agent?.usage ?? [])].filter((u) => u.model).sort((a, b) => b.output - a.output)[0]?.model

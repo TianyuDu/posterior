@@ -4,11 +4,14 @@ import path from 'node:path'
 import {
   AGENT_IDS,
   attachedPaths,
+  effortsFor,
+  lowestEffort,
   roundOf,
   roundsOf,
   runStatus,
   type AdminRun,
   type AgentId,
+  type AgentInfo,
   type AgentRun,
   type FollowUp,
   type FollowUpInput,
@@ -59,6 +62,8 @@ export interface OrchestratorDeps {
   /** Claude Code: session-only settings adding a status line that records plan usage. */
   claudeSettings?(): string | null
   settings(): Settings
+  /** The agent CLIs as detected, with their models and the efforts each takes (for developer mode). */
+  catalog(): Promise<AgentInfo[]>
   resolveBin(id: AgentId): Promise<string | null>
   emit(run: Run): void
   runsChanged(): void
@@ -514,10 +519,13 @@ export class Orchestrator {
     // The copies of the attached files, if the question came with any.
     const files = attachedPaths(run)
     const filesDir = files.length > 0 ? run.filesDir : undefined
+    const target = r.agents[seatId]!
+    const model = seat.model || agentSettings.model.trim()
+    const effort = await this.effortFor(target, seat.agent, model, seat.effort)
     await this.execute(
       state,
       { key: seatId, round },
-      r.agents[seatId]!,
+      target,
       DRIVERS[seat.agent],
       {
         role: 'panelist',
@@ -528,8 +536,8 @@ export class Orchestrator {
         folder: run.folder,
         filesDir,
         research: run.research,
-        model: seat.model || agentSettings.model.trim(),
-        effort: seat.effort,
+        model,
+        effort,
         extraArgs: splitArgs(agentSettings.extraArgs)
       },
       // Terminal mode: a later reply replaces the answer, and so the saved report.
@@ -641,6 +649,9 @@ export class Orchestrator {
           }
     const driver = DRIVERS[r.adminAgent]
     const adminSettings = settings.agents[r.adminAgent]
+    const model = r.adminModel || adminSettings.model.trim()
+    // Worked out once the administrator is on the round, so the round never looks finished meanwhile.
+    const effort = await this.effortFor(admin, r.adminAgent, model, r.adminEffort ?? '')
     const result = await this.execute(
       state,
       { key: 'admin', round },
@@ -654,8 +665,8 @@ export class Orchestrator {
           meeting
         ),
         research: false,
-        model: r.adminModel || adminSettings.model.trim(),
-        effort: r.adminEffort ?? '',
+        model,
+        effort,
         extraArgs: splitArgs(adminSettings.extraArgs),
         schema: driver.structuredOutput ? ADMIN_SCHEMA : undefined
       },
@@ -687,6 +698,29 @@ export class Orchestrator {
     }
     admin.endedAt = Date.now()
     this.touch(state, true)
+  }
+
+  /**
+   * The effort a CLI runs with, recorded on its run: the one its seat chose or, in developer
+   * mode, the lowest its model takes ("low" where it takes it), so a test doesn't wait on
+   * long thinking. Decided each time a CLI starts, so it holds for follow-ups and re-runs too.
+   */
+  private async effortFor(target: AgentRun, agent: AgentId, model: string, chosen: string): Promise<string> {
+    let effort = chosen
+    if (this.deps.settings().developerMode) {
+      let info: AgentInfo | undefined
+      try {
+        info = (await this.deps.catalog()).find((a) => a.id === agent)
+      } catch (err) {
+        console.error('Could not read the agents for developer mode', err)
+      }
+      effort = lowestEffort(effortsFor(info, model))
+      target.developerMode = true
+    } else {
+      delete target.developerMode
+    }
+    target.effort = effort
+    return effort
   }
 
   /** Spawn one CLI, stream its output into `target`, and wait for it to exit. */

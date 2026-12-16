@@ -86,6 +86,11 @@ export interface Settings {
   checkForUpdates: boolean
   /** A follow-up gives each panelist every panelist's earlier answers, not only its own. */
   hearEachOther: boolean
+  /**
+   * Developer mode, for quick tests of the app: every model, the administrator included,
+   * runs at its lowest thinking effort ("low" where it takes it), whatever its seat says.
+   */
+  developerMode: boolean
 }
 
 /** A release of the app newer than the one that is running. */
@@ -157,6 +162,13 @@ export interface AgentRun {
    * recorded none. Missing: a run saved before tokens were collected.
    */
   usage?: ModelUsage[] | null
+  /**
+   * The reasoning effort the CLI ran with ('' = its own default). Missing: a run from before
+   * efforts were recorded, which ran with its seat's effort.
+   */
+  effort?: string
+  /** Developer mode set `effort`: the model ran at its lowest effort, whatever its seat said. */
+  developerMode?: boolean
   /** Terminal mode: the live terminal showing this CLI. */
   terminal?: { id: string; alive: boolean } | null
   /** Terminal mode: the CLI is waiting for you (a permission prompt, a question). */
@@ -459,6 +471,30 @@ export function seatOf(run: Run, seatId: string): Seat {
   if (seat) return seat
   const agent = (run.agents[seatId]?.agentId ?? seatId) as AgentId
   return { id: seatId, agent, model: '', effort: '' }
+}
+
+/** The seat as it ran in the run (or round) given: with the effort its CLI was run with, where that was recorded. */
+export function seatAsRan(run: Run, seatId: string): Seat {
+  const seat = seatOf(run, seatId)
+  const effort = run.agents[seatId]?.effort
+  return effort === undefined ? seat : { ...seat, effort }
+}
+
+/**
+ * The effort levels a seat's model takes: the model's own list where the CLI lists the model,
+ * else the CLI's default model's, or its general list for a model typed in.
+ */
+export function effortsFor(agent: Pick<AgentInfo, 'models' | 'efforts'> | undefined, model: string): string[] {
+  if (!agent) return []
+  const known = agent.models.find((m) => m.id === model)
+  if (known) return known.efforts
+  if (!model) return agent.models.find((m) => m.isDefault)?.efforts ?? agent.efforts
+  return agent.efforts
+}
+
+/** Developer mode's effort: "low" where the model takes it, else the lowest it takes; '' when it takes none. */
+export function lowestEffort(efforts: string[]): string {
+  return efforts.includes('low') ? 'low' : (efforts[0] ?? '')
 }
 
 /** "opus · high", or '' when the seat uses the defaults ("kimi-code/k3" shows as "k3"). */

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { seatDetail, seatOf, type AgentId, type PosteriorApi, type Run, type Seat } from '../../shared/types'
+import { seatAsRan, seatDetail, type AgentId, type PosteriorApi, type Run, type Seat } from '../../shared/types'
 
 declare global {
   interface Window {
@@ -29,15 +29,15 @@ export interface SeatInfo {
   color: string
 }
 
-/** How a seat is named in the window. */
+/** How a seat is named in the window: with the effort it ran with (developer mode can lower it). */
 export function seatInfo(run: Run, seatId: string): SeatInfo {
-  const seat = seatOf(run, seatId)
+  const seat = seatAsRan(run, seatId)
   const meta = AGENT_META[seat.agent]
   let detail = seatDetail(seat)
   // Every seat of the panel, so a seat keeps its name in a follow-up that asked only some of them.
   const all = run.seats ? Object.keys(run.seats) : run.panel
   const twins = all.filter((id) => {
-    const other = seatOf(run, id)
+    const other = seatAsRan(run, id)
     return other.agent === seat.agent && seatDetail(other) === seatDetail(seat)
   })
   if (twins.length > 1) detail = [detail, `#${twins.indexOf(seatId) + 1}`].filter(Boolean).join(' ')

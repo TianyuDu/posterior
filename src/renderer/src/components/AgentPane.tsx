@@ -29,6 +29,9 @@ const ACTIVITY_ICON: Record<ActivityKind, typeof Search> = {
   error: TriangleExclamationPoint
 }
 
+/** The title of a model chip whose effort developer mode set. */
+const DEVELOPER_NOTE = 'Model and effort. Developer mode ran this model at its lowest effort, whatever its seat said.'
+
 const ACTIVITY_NOUN: Record<ActivityKind, [string, string]> = {
   search: ['search', 'searches'],
   fetch: ['page read', 'pages read'],
@@ -144,7 +147,11 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
         <span className="agent-dot" />
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
-          {meta.detail && <span className="chip mono" title="Model and effort">{meta.detail}</span>}
+          {meta.detail && (
+            <span className="chip mono" title={agent.developerMode ? DEVELOPER_NOTE : 'Model and effort'}>
+              {meta.detail}
+            </span>
+          )}
         </div>
         <UsageNote usage={agent.usage} who={meta.name} />
         <span className="spacer" />
@@ -258,7 +265,7 @@ function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Pro
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
           {(meta.detail || agent.model) && (
-            <span className="chip mono" title="Model and effort">
+            <span className="chip mono" title={agent.developerMode ? DEVELOPER_NOTE : 'Model and effort'}>
               {meta.detail || agent.model}
             </span>
           )}

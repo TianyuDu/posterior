@@ -1895,6 +1895,14 @@ kbd {
   margin-top: 10px;
 }
 
+/* Developer mode is on, or a panel ran in it: a state to notice, so in amber. */
+.toggle-chip.developer-chip,
+.toggle-chip.developer-chip:hover,
+.developer-meta,
+.developer-meta svg {
+  color: var(--warning);
+}
+
 /* Who sums up the follow-up: a fact, not a control. */
 .followup-chair {
   display: inline-flex;

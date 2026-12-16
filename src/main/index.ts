@@ -98,7 +98,8 @@ function defaultSettings(): Settings {
     reports: false,
     reportsFolder: '',
     checkForUpdates: true,
-    hearEachOther: false
+    hearEachOther: false,
+    developerMode: false
   }
 }
 
@@ -126,7 +127,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     reports: typeof input.reports === 'boolean' ? input.reports : base.reports,
     reportsFolder: reportsFolderOf(input.reportsFolder),
     checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates,
-    hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther
+    hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther,
+    developerMode: typeof input.developerMode === 'boolean' ? input.developerMode : base.developerMode
   }
 }
 
@@ -656,6 +658,7 @@ app.whenReady().then(() => {
     attachmentsRoot: attachmentsRoot(),
     claudeSettings: () => claudeStatusLineSettings(path.join(app.getPath('userData'), 'quota')),
     settings: () => settings,
+    catalog: () => detectAgents(),
     resolveBin,
     emit: (run) => send('run:update', run),
     runsChanged: () => send('runs:changed')

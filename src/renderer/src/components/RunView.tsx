@@ -18,14 +18,16 @@ import {
   Paperclip,
   SquareTerminal,
   Users,
-  X
+  X,
+  Zap
 } from 'lucide-react'
-import { roundView, runStatus, seatDetail, seatOf, type AgentInfo, type FollowUp, type Run, type Settings } from '../../../shared/types'
+import { roundsOf, roundView, runStatus, seatDetail, seatOf, type AgentInfo, type FollowUp, type Run, type Settings } from '../../../shared/types'
 import { answersText } from '../../../shared/answers'
 import { totalUsage } from '../../../shared/usage'
 import { AGENT_META, api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
+import { DeveloperChip } from './DeveloperChip'
 import { usageDetails, usageLabel } from './Usage'
 
 interface Props {
@@ -52,6 +54,8 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
   const [headError, setHeadError] = useState<string | null>(null)
   useEffect(() => setHeadError(null), [run.id])
 
+  // A model in some round ran at its lowest effort, in developer mode.
+  const developerMode = roundsOf(run).some((r) => Object.values(r.agents).some((a) => a?.developerMode) || !!r.admin?.developerMode)
   const attached = run.files ?? []
   const showAttached = () => {
     setHeadError(null)
@@ -115,6 +119,15 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
             <span className="meta-chip" title={`Each agent was asked for a detailed report, saved in ${run.reportsDir}`}>
               <FileText size={12} />
               Detailed reports
+            </span>
+          )}
+          {developerMode && (
+            <span
+              className="meta-chip developer-meta"
+              title="Developer mode was on: models ran at their lowest thinking effort, so these answers are shallower than usual. Each model's chip shows the effort it ran with."
+            >
+              <Zap size={12} />
+              Developer mode
             </span>
           )}
           <span className="meta-chip">{timeAgo(run.createdAt, Date.now())}</span>
@@ -477,6 +490,7 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
             {hearAll ? <Ear size={14} /> : <EarOff size={14} />}
             {hearAll ? 'Panelists hear each other' : 'Each hears only itself'}
           </button>
+          <DeveloperChip settings={settings} onSettingsChange={onSettingsChange} />
           <span className="followup-chair" title="The administrator of the last round chairs the follow-up: it reads the new answers without knowing which model wrote which, and sums them up">
             <ClipboardList size={13} />
             {chair} sums up

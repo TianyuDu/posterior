@@ -426,6 +426,6 @@ The owner wants to work a panel like a president with a council: ask, hear each 
 
 The owner asked to have the build with follow-up questions (#103) opened for them to try. Their open copy runs from the checkout, so `main` was built into a scratch folder (the checkout's `out/` left alone) and opened in a normal window on a new trial data folder that holds a copy of their settings and none of their saved panels. The trial copy opened for #102 was left running.
 
-## #105 A developer mode that runs every model at low effort (in progress, 2026-12-16)
+## #105 A developer mode that runs every model at low effort (done, 2026-12-16)
 
-The owner wants a developer mode, a fast mode for testing the app: when it is on, every model on the panel, the administrator included, runs at low thinking effort, so a test doesn't wait on long thinking.
+The owner wants a developer mode, a fast mode for testing the app: when it is on, every model on the panel, the administrator included, runs at low thinking effort, so a test doesn't wait on long thinking. Settings → Developer now has the switch: while it is on, every model runs at its lowest effort ("low" where it offers it, else its lowest level) each time it starts, in new panels, follow-ups and re-runs, and an amber chip in the question box and the follow-up box says so and turns it off. Each answer records the effort it ran with, so panes, Copy answers and report names show it, and a panel that used developer mode says so under its question. Checked with the stand-in Claude Code in a hidden copy; the owner was not asked where the switch goes or whether it should apply to follow-ups of earlier panels.

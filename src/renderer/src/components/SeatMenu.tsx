@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
-import type { AgentId, AgentInfo, SeatSpec } from '../../../shared/types'
+import { effortsFor, type AgentId, type AgentInfo, type SeatSpec } from '../../../shared/types'
 import { AGENT_META } from '../lib'
-
-/** Effort levels for this seat's model: the model's own list, or the CLI's general one. */
-export function effortsFor(agent: AgentInfo | undefined, model: string): string[] {
-  if (!agent) return []
-  const known = agent.models.find((m) => m.id === model)
-  if (known) return known.efforts
-  if (!model) return agent.models.find((m) => m.isDefault)?.efforts ?? agent.efforts
-  return agent.efforts
-}
 
 /** Short label for a model id: its display name when the CLI lists it. */
 export function modelLabel(agent: AgentInfo | undefined, model: string): string {

@@ -269,6 +269,24 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
               Look for newer versions automatically
             </label>
           </div>
+
+          <h3 className="section-title">Developer</h3>
+          <p className="muted small">
+            For trying out Posterior itself. In developer mode every model, the administrator included, runs at its
+            lowest thinking effort (low, where the model offers it), whatever its seat says, so a panel answers
+            quickly. It holds for follow-ups and for running the administrator again. The answers are shallower, so turn
+            it off for real questions. Each model&rsquo;s chip shows the effort it ran with.
+          </p>
+          <div className="reports-settings">
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={draft.developerMode}
+                onChange={(e) => setDraft((d) => ({ ...d, developerMode: e.target.checked }))}
+              />
+              Developer mode: run every model at its lowest effort
+            </label>
+          </div>
           {error && <div className="error-box">{error}</div>}
         </div>
 

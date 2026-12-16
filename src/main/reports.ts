@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { seatDetail, seatOf, type Run } from '../shared/types'
+import { seatAsRan, seatDetail, type Run } from '../shared/types'
 
 /**
  * Reports: a panel can ask its panelists for a detailed report, and the app then
@@ -58,7 +58,7 @@ export function runReportsDir(root: string, run: Pick<Run, 'id' | 'createdAt' | 
 
 /** "claude-opus-high.md", "codex-2.md": the seat's id, then its model and effort when it has them. */
 export function reportFileName(run: Run, seatId: string): string {
-  const detail = slug(seatDetail(seatOf(run, seatId)), 40)
+  const detail = slug(seatDetail(seatAsRan(run, seatId)), 40)
   return `${slug(seatId, 24) || 'panelist'}${detail ? `-${detail}` : ''}.md`
 }
 
@@ -68,7 +68,7 @@ export function reportFileName(run: Run, seatId: string): string {
  * `name` is the agent's name ("Claude Code"), `model` the model its CLI reported, if any.
  */
 export function reportDocument(run: Run, seatId: string, name: string, answer: string, model?: string | null): string {
-  const detail = seatDetail(seatOf(run, seatId)) || (model ?? '')
+  const detail = seatDetail(seatAsRan(run, seatId)) || (model ?? '')
   const question = run.question
     .trim()
     .split('\n')

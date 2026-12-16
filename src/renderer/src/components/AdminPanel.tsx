@@ -52,7 +52,8 @@ export function AdminPanel({ run, round, agents, now }: Props) {
   useEffect(() => setShowTerminal(false), [run.id])
 
   const meta = AGENT_META[run.adminAgent]
-  const adminDetail = seatDetail({ agent: run.adminAgent, model: run.adminModel ?? '', effort: run.adminEffort ?? '' })
+  // The effort it ran with, once it has started: developer mode can lower the one chosen.
+  const adminDetail = seatDetail({ agent: run.adminAgent, model: run.adminModel ?? '', effort: admin?.effort ?? run.adminEffort ?? '' })
   const panelLive = run.panel.filter((id) => {
     const status = run.agents[id]?.status
     return status === 'running' || status === 'queued'
@@ -107,7 +108,11 @@ export function AdminPanel({ run, round, agents, now }: Props) {
               }
             >
               <span className="agent-dot" /> {meta.name}
-              {adminDetail && <span className="mono">{adminDetail}</span>}
+              {adminDetail && (
+                <span className="mono" title={admin?.developerMode ? 'Developer mode ran the administrator at its lowest effort' : undefined}>
+                  {adminDetail}
+                </span>
+              )}
               <UsageNote usage={admin?.usage} who={meta.name} className="admin-usage" />
               {!report && (
                 <span className="admin-role">
