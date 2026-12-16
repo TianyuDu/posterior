@@ -449,3 +449,7 @@ After looking for the developer mode switch (#108), the owner asked for it in th
 ## #110 Restart the trial window with the developer mode chip (done, 2026-12-16)
 
 The owner asked to restart the trial window with the build that has the Developer mode chip in the question box (#109). No panel had been asked in it, so it was closed, `main` was built into its scratch folder again, and it was reopened on the same trial data folder, with developer mode left off. The owner's own copy was left running.
+
+## #111 What are the numbers like #110? (done, 2026-12-16)
+
+The owner asked whether "#110" and the like are issues. They are the numbers of the entries in this file, which logs every request, one entry each, as CLAUDE.md asks; they are not GitHub issues, which the repository numbers on its own (its issue 1 is #97 here). No code change.
