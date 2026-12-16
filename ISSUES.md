@@ -477,3 +477,7 @@ Watching a follow-up of seven agents in terminals, the owner asked for the termi
 ## #117 A clearer legend for the matrix (done, 2026-12-16)
 
 Looking at the matrix's legend ("1 the rank each model gave the factor", "— not mentioned"), the owner found it a bit confusing. It is now a key: three sample cells in their own shades with "ranked 1st, 2nd, 3rd… by that model", then "— not mentioned by that model"; its tooltip says that each row is a factor and each column a model, and that a darker cell ranked higher. Checked on a saved panel in a hidden copy, with the estimates legend, which shares its styles, unchanged. The README's `docs/matrix.png` still shows the old legend.
+
+## #118 Publish 0.1.0-alpha.5 (in progress, 2026-12-16)
+
+The owner asked to publish a new version. It holds what has landed since `v0.1.0-alpha.4`: attaching files (#101), follow-up questions (#103), low effort (#105, #109, #113), terminals that start folded (#116), the matrix's key (#117) and the fix to Copy answers' note (#100).
