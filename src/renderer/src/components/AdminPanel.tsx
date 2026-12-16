@@ -132,7 +132,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
         )}
         {status}
         {time && <span className="timer">{time}</span>}
-        {adminTerminal && report && (
+        {adminTerminal && (report || adminLive) && (
           <button
             className={`icon-btn ${showTerminal ? 'on' : ''}`}
             title={showTerminal ? "Hide the administrator's terminal" : "Show the administrator's terminal"}
@@ -204,7 +204,8 @@ export function AdminPanel({ run, round, agents, now }: Props) {
 
       {admin && adminLive && (
         <div className="admin-body">
-          {terminal ? (
+          {/* Its terminal stays folded while it works, like the panelists', unless it waits for you. */}
+          {terminal && (showTerminal || (adminTerminal?.alive && !!admin.attention)) ? (
             <>
               <p className="muted admin-note">
                 Reading {admin.panelists.length} answer{admin.panelists.length === 1 ? '' : 's'} in its own terminal. The summary and

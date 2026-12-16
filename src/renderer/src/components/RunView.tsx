@@ -188,8 +188,10 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
     ? [...run.panel.map((id) => run.agents[id]), run.admin].filter((a) => a?.terminal?.alive).length
     : 0
 
-  // Panes fold away once the round has finished, so the summary comes first. A pane you
-  // opened or closed yourself stays that way, and one that waits for you is always open.
+  // In terminals a pane starts folded to its header, while its agent works too: a terminal is large,
+  // and the header says how the agent is doing. One that failed stays open, to show why. In the
+  // background a pane folds away once the round has finished, so the summary comes first. A pane
+  // you opened or closed yourself stays that way, and one that waits for you is always open.
   const [manual, setManual] = useState<Record<string, boolean>>({})
   const [reportsError, setReportsError] = useState<string | null>(null)
   // Every answer under its model's name, as one text to copy and paste elsewhere.
@@ -219,8 +221,11 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
     api.revealReports(run.id).catch((err) => setReportsError(errorMessage(err)))
   }
   const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
-  const isCollapsed = (seatId: string) =>
-    !waitsForYou(seatId) && (manual[seatId] ?? (!live && run.agents[seatId]?.status === 'done'))
+  const foldedAtFirst = (seatId: string) => {
+    const status = run.agents[seatId]?.status
+    return terminalMode ? status !== 'error' : !live && status === 'done'
+  }
+  const isCollapsed = (seatId: string) => !waitsForYou(seatId) && (manual[seatId] ?? foldedAtFirst(seatId))
   const allCollapsed = run.panel.every(isCollapsed)
   const setAll = (collapsed: boolean) => setManual(Object.fromEntries(run.panel.map((id) => [id, collapsed])))
 
