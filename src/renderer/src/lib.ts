@@ -29,7 +29,7 @@ export interface SeatInfo {
   color: string
 }
 
-/** How a seat is named in the window: with the effort it ran with (developer mode can lower it). */
+/** How a seat is named in the window: with the effort it ran with (low effort can lower it). */
 export function seatInfo(run: Run, seatId: string): SeatInfo {
   const seat = seatAsRan(run, seatId)
   const meta = AGENT_META[seat.agent]

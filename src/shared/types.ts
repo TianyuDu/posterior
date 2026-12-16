@@ -87,8 +87,9 @@ export interface Settings {
   /** A follow-up gives each panelist every panelist's earlier answers, not only its own. */
   hearEachOther: boolean
   /**
-   * Developer mode, for quick tests of the app: every model, the administrator included,
-   * runs at its lowest thinking effort ("low" where it takes it), whatever its seat says.
+   * Low effort (Settings → Developer), for quick tests of the app: every model, the administrator
+   * included, runs at its lowest thinking effort ("low" where it takes it), whatever its seat says.
+   * Stored under the name it had at first, developer mode.
    */
   developerMode: boolean
 }
@@ -167,7 +168,7 @@ export interface AgentRun {
    * efforts were recorded, which ran with its seat's effort.
    */
   effort?: string
-  /** Developer mode set `effort`: the model ran at its lowest effort, whatever its seat said. */
+  /** Low effort (`Settings.developerMode`) set `effort`: the model ran at its lowest, whatever its seat said. */
   developerMode?: boolean
   /** Terminal mode: the live terminal showing this CLI. */
   terminal?: { id: string; alive: boolean } | null
@@ -494,7 +495,7 @@ export function effortsFor(agent: Pick<AgentInfo, 'models' | 'efforts'> | undefi
   return agent.efforts
 }
 
-/** Developer mode's effort: "low" where the model takes it, else the lowest it takes; '' when it takes none. */
+/** The effort low effort runs a model at: "low" where it takes it, else the lowest it takes; '' when it takes none. */
 export function lowestEffort(efforts: string[]): string {
   return efforts.includes('low') ? 'low' : (efforts[0] ?? '')
 }

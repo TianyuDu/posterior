@@ -52,7 +52,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
   useEffect(() => setShowTerminal(false), [run.id])
 
   const meta = AGENT_META[run.adminAgent]
-  // The effort it ran with, once it has started: developer mode can lower the one chosen.
+  // The effort it ran with, once it has started: low effort can lower the one chosen.
   const adminDetail = seatDetail({ agent: run.adminAgent, model: run.adminModel ?? '', effort: admin?.effort ?? run.adminEffort ?? '' })
   const panelLive = run.panel.filter((id) => {
     const status = run.agents[id]?.status
@@ -109,7 +109,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
             >
               <span className="agent-dot" /> {meta.name}
               {adminDetail && (
-                <span className="mono" title={admin?.developerMode ? 'Developer mode ran the administrator at its lowest effort' : undefined}>
+                <span className="mono" title={admin?.developerMode ? 'Low effort was on, so the administrator ran at its lowest effort' : undefined}>
                   {adminDetail}
                 </span>
               )}

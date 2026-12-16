@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, t
 import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Paperclip, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
 import { AGENT_META, api, errorMessage, fileSize } from '../lib'
-import { DeveloperChip } from './DeveloperChip'
+import { LowEffortChip } from './LowEffortChip'
 import { Logo } from './Logo'
 import { SeatMenu, modelLabel } from './SeatMenu'
 
@@ -408,7 +408,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
               <FileText size={14} />
               {reports ? 'Reports on' : 'Reports off'}
             </button>
-            <DeveloperChip settings={settings} onSettingsChange={onSettingsChange} />
+            <LowEffortChip settings={settings} onSettingsChange={onSettingsChange} />
             <div className="seat-wrap">
               <button
                 className={`admin-chip ${adminOk ? '' : 'unavailable'}`}

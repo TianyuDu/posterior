@@ -62,7 +62,7 @@ export interface OrchestratorDeps {
   /** Claude Code: session-only settings adding a status line that records plan usage. */
   claudeSettings?(): string | null
   settings(): Settings
-  /** The agent CLIs as detected, with their models and the efforts each takes (for developer mode). */
+  /** The agent CLIs as detected, with their models and the efforts each takes (for low effort). */
   catalog(): Promise<AgentInfo[]>
   resolveBin(id: AgentId): Promise<string | null>
   emit(run: Run): void
@@ -701,9 +701,10 @@ export class Orchestrator {
   }
 
   /**
-   * The effort a CLI runs with, recorded on its run: the one its seat chose or, in developer
-   * mode, the lowest its model takes ("low" where it takes it), so a test doesn't wait on
-   * long thinking. Decided each time a CLI starts, so it holds for follow-ups and re-runs too.
+   * The effort a CLI runs with, recorded on its run: the one its seat chose or, with low effort
+   * on (`Settings.developerMode`), the lowest its model takes ("low" where it takes it), so a test
+   * doesn't wait on long thinking. Decided each time a CLI starts, so it holds for follow-ups and
+   * re-runs too.
    */
   private async effortFor(target: AgentRun, agent: AgentId, model: string, chosen: string): Promise<string> {
     let effort = chosen
@@ -712,7 +713,7 @@ export class Orchestrator {
       try {
         info = (await this.deps.catalog()).find((a) => a.id === agent)
       } catch (err) {
-        console.error('Could not read the agents for developer mode', err)
+        console.error('Could not read the agents for low effort', err)
       }
       effort = lowestEffort(effortsFor(info, model))
       target.developerMode = true

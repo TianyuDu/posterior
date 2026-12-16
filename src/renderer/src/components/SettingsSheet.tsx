@@ -272,12 +272,12 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
 
           <h3 className="section-title">Developer</h3>
           <p className="muted small">
-            For trying out Posterior itself. In developer mode every model, the administrator included, runs at its
+            For trying out Posterior itself. With low effort on, every model, the administrator included, runs at its
             lowest thinking effort (low, where the model offers it), whatever its seat says, so a panel answers
             quickly. It holds for follow-ups and for running the administrator again. The answers are shallower, so turn
-            it off for real questions. Each model&rsquo;s chip shows the effort it ran with. The{' '}
-            <strong>Developer mode</strong> chip in the question box and the follow-up box switches it too: it is always
-            there when Posterior runs from source, and in the download it shows while the mode is on.
+            it off for real questions. Each model&rsquo;s chip shows the effort it ran with. The <strong>Low effort</strong>{' '}
+            chip in the question box and the follow-up box switches it too: it is always there when Posterior runs from
+            source, and in the download it shows while low effort is on.
           </p>
           <div className="reports-settings">
             <label className="check-inline">
@@ -286,7 +286,7 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
                 checked={draft.developerMode}
                 onChange={(e) => setDraft((d) => ({ ...d, developerMode: e.target.checked }))}
               />
-              Developer mode: run every model at its lowest effort
+              Low effort: run every model at its lowest effort
             </label>
           </div>
           {error && <div className="error-box">{error}</div>}

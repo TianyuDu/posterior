@@ -21,7 +21,7 @@ import { seatAsRan, type Run } from './types'
  * chosen for the seat; otherwise the agent ("codex").
  */
 export function modelName(run: Run, seatId: string): string {
-  // The effort it ran with: developer mode can lower the seat's.
+  // The effort it ran with: low effort can lower the seat's.
   const seat = seatAsRan(run, seatId)
   const agent = run.agents[seatId]
   // A conversation can use a second, smaller model on the side: the one that wrote the most is the seat's.

@@ -1895,11 +1895,11 @@ kbd {
   margin-top: 10px;
 }
 
-/* Developer mode is on, or a panel ran in it: a state to notice, so in amber. */
-.toggle-chip.developer-chip.on,
-.toggle-chip.developer-chip.on:hover,
-.developer-meta,
-.developer-meta svg {
+/* Low effort is on, or a panel ran with it: a state to notice, so in amber. */
+.toggle-chip.low-effort-chip.on,
+.toggle-chip.low-effort-chip.on:hover,
+.low-effort-meta,
+.low-effort-meta svg {
   color: var(--warning);
 }
 
