@@ -437,3 +437,7 @@ The owner asked to restart the trial window opened in #104 with the build that h
 ## #107 Close the old trial window from #102 (done, 2026-12-16)
 
 The owner asked to close the trial window opened in #102 for trying file attaching, now that the trial window from #104 runs a newer build. It held no panels and no agent terminals, so the app was quit; its trial data folder was left as it was, and the owner's own copy and the trial window from #106 kept running. The owner also asked what "#106" meant: it is the entry's number in this file, not a GitHub issue.
+
+## #108 Where is the developer mode switch? (done, 2026-12-16)
+
+The owner couldn't find the switch for developer mode (#105). It is only in the trial window from #106: the owner's usual copy still runs a build from 2026-12-14, from before follow-ups and developer mode. In the trial window it is the last section of Settings, Developer, and the amber chip in the question box shows only once it is on. The mode keeps each seat's model and lowers only the effort. No code change.
