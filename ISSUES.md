@@ -453,3 +453,7 @@ The owner asked to restart the trial window with the build that has the Develope
 ## #111 What are the numbers like #110? (done, 2026-12-16)
 
 The owner asked whether "#110" and the like are issues. They are the numbers of the entries in this file, which logs every request, one entry each, as CLAUDE.md asks; they are not GitHub issues, which the repository numbers on its own (its issue 1 is #97 here). No code change.
+
+## #112 Open the latest version for the owner to check (done, 2026-12-16)
+
+The owner asked to open the latest version of the app to check it. Neither their own copy nor the trial window was running, so, as in #85, `main` (with follow-ups and developer mode) was built in the checkout and opened in a normal window on their own data, with their saved panels, and left for them to use.
