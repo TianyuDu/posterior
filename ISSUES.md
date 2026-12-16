@@ -469,3 +469,7 @@ The owner asked why the agent asks before rebuilding and restarting their open c
 ## #115 Restart the owner's app with the Low effort chip (done, 2026-12-16)
 
 The owner asked to restart their open copy now so it shows the chip renamed in #113. Nothing was running in it, so it was quit, `main` was built in the checkout and it was opened again on their own data. Asked in #114 whether to restart it by itself after each change, the owner chose this once only.
+
+## #116 Collapse the agents' terminals by default (in progress, 2026-12-16)
+
+Watching a follow-up of seven agents in terminals, the owner asked for the terminals to be collapsed by default.
