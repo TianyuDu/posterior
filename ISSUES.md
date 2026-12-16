@@ -461,3 +461,7 @@ The owner asked to open the latest version of the app to check it. Neither their
 ## #113 A less awkward name for the Developer mode chip (done, 2026-12-16)
 
 Looking at the chip in the question box, the owner found "Developer mode off" a bit awkward as a name. Offered Fast mode, Low effort and Quick test, they chose **Low effort**: the chip now reads "Low effort off" / "Low effort on", the chip under a panel that used it and the Settings switch say Low effort, and Settings keeps its Developer section. The setting is still stored as `developerMode`, so nothing saved changes.
+
+## #114 Why ask before restarting the app? (done, 2026-12-16)
+
+The owner asked why the agent asks before rebuilding and restarting their open copy. The copy runs a build of the checkout, not a dev server, so a change only shows once it is rebuilt and relaunched; relaunching closes the window in front of the owner and ends any agents running in it, and the owner's rules keep windows off their screen unless they ask, so each restart so far waited for their word. No code change.
