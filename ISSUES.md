@@ -473,3 +473,7 @@ The owner asked to restart their open copy now so it shows the chip renamed in #
 ## #116 Collapse the agents' terminals by default (done, 2026-12-16)
 
 Watching a follow-up of seven agents in terminals, the owner asked for the terminals to be collapsed by default. In terminal mode each pane now starts folded to its header (status, time, tokens), while its agent works too, and a click on the header shows its terminal; a pane opens by itself when its agent waits for the owner (a trust or permission prompt) and stays open when it failed. The administrator's terminal is folded the same way, behind the terminal button in its header. Checked in a hidden copy with stand-in agents, one of which showed a trust prompt.
+
+## #117 A clearer legend for the matrix (in progress, 2026-12-16)
+
+Looking at the matrix's legend ("1 the rank each model gave the factor", "— not mentioned"), the owner found it a bit confusing.
