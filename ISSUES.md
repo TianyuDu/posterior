@@ -425,3 +425,7 @@ The owner wants to work a panel like a president with a council: ask, hear each 
 ## #104 Open the new build for the owner to try follow-ups (done, 2026-12-16)
 
 The owner asked to have the build with follow-up questions (#103) opened for them to try. Their open copy runs from the checkout, so `main` was built into a scratch folder (the checkout's `out/` left alone) and opened in a normal window on a new trial data folder that holds a copy of their settings and none of their saved panels. The trial copy opened for #102 was left running.
+
+## #105 A developer mode that runs every model at low effort (in progress, 2026-12-16)
+
+The owner wants a developer mode, a fast mode for testing the app: when it is on, every model on the panel, the administrator included, runs at low thinking effort, so a test doesn't wait on long thinking.
