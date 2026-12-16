@@ -457,3 +457,7 @@ The owner asked whether "#110" and the like are issues. They are the numbers of 
 ## #112 Open the latest version for the owner to check (done, 2026-12-16)
 
 The owner asked to open the latest version of the app to check it. Neither their own copy nor the trial window was running, so, as in #85, `main` (with follow-ups and developer mode) was built in the checkout and opened in a normal window on their own data, with their saved panels, and left for them to use.
+
+## #113 A less awkward name for the Developer mode chip (in progress, 2026-12-16)
+
+Looking at the chip in the question box, the owner found "Developer mode off" a bit awkward as a name.
