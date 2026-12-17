@@ -3,18 +3,26 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   AGENT_IDS,
+  MAX_DISCUSS_ROUNDS,
   attachedPaths,
   effortsFor,
+  finalAnswers,
+  hasAnswer,
   lowestEffort,
   roundOf,
   roundsOf,
   runStatus,
+  stageOf,
+  stageView,
+  stagesOf,
   type AdminRun,
   type AgentId,
   type AgentInfo,
   type AgentRun,
+  type DiscussionTurn,
   type FollowUp,
   type FollowUpInput,
+  type Hearing,
   type ModelUsage,
   type Run,
   type RunStatus,
@@ -24,6 +32,7 @@ import {
   type StartRunInput,
   seatOf
 } from '../shared/types'
+import { changedAnswer } from '../shared/discussion'
 import { randomUUID } from 'node:crypto'
 import {
   DRIVERS,
@@ -38,7 +47,17 @@ import { attachmentsDir, copyAttachments, describeFiles } from './attachments'
 import { agentEnv, splitArgs } from './env'
 import { modelCatalog } from './models'
 import { startProcess, type ProcessHandle, type ProcessResult } from './process'
-import { ADMIN_SCHEMA, adminPrompt, followUpPrompt, normalizeReport, panelistPrompt, type HeardRound } from './prompts'
+import {
+  adminPrompt,
+  adminSchema,
+  discussionPrompt,
+  followUpPrompt,
+  normalizeReport,
+  panelistPrompt,
+  type DiscussionAnswer,
+  type DiscussionHeld,
+  type HeardRound
+} from './prompts'
 import { reportDocument, reportFileName, runReportsDir, writeReport } from './reports'
 import { settleInterrupted, type Store } from './store'
 import { dialogOnScreen, terminalEnv, type TerminalManager } from './terminals'
@@ -72,18 +91,36 @@ export interface OrchestratorDeps {
 /** A seat id ("claude", "claude-2", ...) or 'admin'. */
 type Key = string
 
-/** Where a CLI works in a run: a seat or the administrator, in one round (0: the panel's question, n: its n-th follow-up). */
+/**
+ * Where a CLI works in a run: a seat or the administrator, in one round (0: the panel's question, n: its
+ * n-th follow-up), at one stage of it (`turn` 0: the opening answers, t: round t of its discussion; the
+ * administrator's is always 0).
+ */
 interface Slot {
   key: Key
   round: number
+  turn?: number
 }
 
 /**
- * A slot's name, which its process, terminal and scratch folder go by: the key alone in the
- * panel's round ("claude", "admin"), then with the round ("claude@2", "admin@2").
+ * A slot's name, which its process, terminal and scratch folder go by: the key alone for the panel's
+ * opening answers ("claude", "admin"), then with the round ("claude@2", "admin@2"), then with the
+ * round of discussion ("claude+1", "claude@2+1").
  */
-function slotName(key: Key, round: number): string {
-  return round === 0 ? key : `${key}@${round}`
+function slotName(key: Key, round: number, turn = 0): string {
+  const name = round === 0 ? key : `${key}@${round}`
+  return turn === 0 ? name : `${name}+${turn}`
+}
+
+/** The rounds of discussion asked for, as a whole number from 0 to MAX_DISCUSS_ROUNDS. */
+function discussRounds(value: unknown): number {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) ? Math.min(MAX_DISCUSS_ROUNDS, Math.max(0, n)) : 0
+}
+
+/** The anonymous labels and their seats, in label order. */
+function labelsInOrder(run: Run): [string, string][] {
+  return Object.entries(run.labels).sort(([a], [b]) => a.localeCompare(b))
 }
 
 interface ActiveRun {
@@ -94,6 +131,8 @@ interface ActiveRun {
   stopRequested: Set<string>
   /** The rounds whose administrator has started (or had, when the run was loaded). */
   adminStarted: Set<number>
+  /** The rounds whose summary was asked for (Summarize now, Run again): no further round of discussion starts. */
+  wrapUp: Set<number>
   emitTimer: NodeJS.Timeout | null
   saveTimer: NodeJS.Timeout | null
   lastStatus: RunStatus
@@ -105,15 +144,15 @@ interface ActiveRun {
   discarded?: boolean
 }
 
-function terminalId(runId: string, key: Key, round = 0): string {
-  return `${runId}:${slotName(key, round)}`
+function terminalId(runId: string, key: Key, round = 0, turn = 0): string {
+  return `${runId}:${slotName(key, round, turn)}`
 }
 
-/** A seat's run in a round, or the round's administrator. */
-function targetOf(run: Run, key: Key, round: number): AgentRun | null {
+/** A seat's run at a stage of a round (its opening answer, or its reply in a round of discussion), or the round's administrator. */
+function targetOf(run: Run, key: Key, round: number, turn = 0): AgentRun | null {
   const r = roundOf(run, round)
   if (!r) return null
-  return key === 'admin' ? r.admin : (r.agents[key] ?? null)
+  return key === 'admin' ? r.admin : (stageOf(r, turn)?.agents[key] ?? null)
 }
 
 /**
@@ -237,6 +276,7 @@ export class Orchestrator {
     shuffle(panel).forEach((seatId, i) => {
       labels[String.fromCharCode(65 + i)] = seatId
     })
+    const discuss = discussRounds(input.discuss)
     const run: Run = {
       id: makeRunId(),
       question,
@@ -251,7 +291,8 @@ export class Orchestrator {
       adminAgent: input.admin.agent,
       adminModel: input.admin.model,
       adminEffort: input.admin.effort,
-      admin: null
+      admin: null,
+      ...(discuss > 0 ? { discuss } : {})
     }
     for (const id of panel) run.agents[id] = newAgentRun(seats[id].agent)
     // The folder is made when the first report is saved, so a panel nobody answers leaves none.
@@ -299,6 +340,7 @@ export class Orchestrator {
     // The administrator who chaired the last round chairs this one too.
     const rounds = roundsOf(run)
     const chair = rounds[rounds.length - 1]
+    const discuss = discussRounds(input.discuss)
     const followUp: FollowUp = {
       question,
       askedAt: Date.now(),
@@ -308,7 +350,8 @@ export class Orchestrator {
       adminAgent: chair.adminAgent,
       adminModel: chair.adminModel ?? '',
       adminEffort: chair.adminEffort ?? '',
-      admin: null
+      admin: null,
+      ...(discuss > 0 ? { discuss } : {})
     }
     for (const id of asked) followUp.agents[id] = newAgentRun(seatOf(run, id).agent)
     run.followUps = [...(run.followUps ?? []), followUp]
@@ -327,40 +370,48 @@ export class Orchestrator {
     return run
   }
 
-  stopAgent(runId: string, key: Key, round = 0): void {
+  stopAgent(runId: string, key: Key, round = 0, turn = 0): void {
     const state = this.active.get(runId)
     if (!state) return
-    const name = slotName(key, round)
+    if (key === 'admin') turn = 0
+    const name = slotName(key, round, turn)
     state.stopRequested.add(name)
     const handle = state.procs.get(name)
     if (handle) {
       handle.stop()
       return
     }
-    const id = terminalId(runId, key, round)
+    const id = terminalId(runId, key, round, turn)
     if (this.deps.terminals.isAlive(id)) {
       this.deps.terminals.kill(id)
       return
     }
     // Not spawned yet: mark it stopped right away.
-    const target = targetOf(state.run, key, round)
+    const target = targetOf(state.run, key, round, turn)
     if (target && isLive(target)) {
       target.status = 'stopped'
       target.endedAt = Date.now()
       this.touch(state, true)
-      if (key !== 'admin') this.maybeStartAdmin(state, round)
+      if (key !== 'admin') this.advance(state, round)
     }
   }
 
-  /** Stop waiting: stop the panelists that are still running and collect what is there. */
+  /**
+   * Stop waiting: stop the panelists that are still running, end the discussion if one is under
+   * way or still to come, and have the administrator collect what is there.
+   */
   summarizeNow(runId: string, round = 0): void {
     const state = this.active.get(runId)
     const r = state && roundOf(state.run, round)
     if (!state || !r || state.adminStarted.has(round)) return
-    for (const id of r.panel) {
-      if (isLive(r.agents[id])) this.stopAgent(runId, id, round)
+    state.wrapUp.add(round)
+    if ((r.discuss ?? 0) > 0) r.discussionEnd = 'summarized'
+    const stages = stagesOf(r)
+    const turn = stages.length - 1
+    for (const id of stages[turn].panel) {
+      if (isLive(stages[turn].agents[id])) this.stopAgent(runId, id, round, turn)
     }
-    this.maybeStartAdmin(state, round)
+    this.advance(state, round)
   }
 
   /** Run a round's administrator again, optionally with a different agent. */
@@ -383,12 +434,14 @@ export class Orchestrator {
     r.adminModel = admin.model
     r.adminEffort = admin.effort
     state.stopRequested.delete(name)
-    if (r.panel.some((id) => isLive(r.agents[id]))) {
+    if (stagesOf(r).some((stage) => stage.panel.some((id) => isLive(stage.agents[id])))) {
       this.touch(state, true) // will start when the round's seats finish
       return
     }
+    // The administrator runs on what the round has; a discussion left unfinished doesn't start again.
+    state.wrapUp.add(round)
     state.adminStarted.delete(round)
-    this.maybeStartAdmin(state, round)
+    this.advance(state, round)
   }
 
   stopAll(): void {
@@ -426,11 +479,15 @@ export class Orchestrator {
     const state = this.active.get(runId)
     if (state) {
       roundsOf(state.run).forEach((r, round) => {
-        for (const key of [...r.panel, 'admin']) {
-          const target = targetOf(state.run, key, round)
+        const slots: Slot[] = [
+          ...stagesOf(r).flatMap((stage, turn) => stage.panel.map((key) => ({ key, round, turn }))),
+          { key: 'admin', round }
+        ]
+        for (const { key, turn = 0 } of slots) {
+          const target = targetOf(state.run, key, round, turn)
           // Agents that hadn't answered yet count as stopped, not failed.
-          if (target && isLive(target) && this.deps.terminals.isAlive(terminalId(runId, key, round))) {
-            state.stopRequested.add(slotName(key, round))
+          if (target && isLive(target) && this.deps.terminals.isAlive(terminalId(runId, key, round, turn))) {
+            state.stopRequested.add(slotName(key, round, turn))
           }
         }
       })
@@ -439,7 +496,7 @@ export class Orchestrator {
   }
 
   /** Terminal mode: open an agent's saved conversation again, to keep talking to it. */
-  async reopenSession(runId: string, key: Key, round = 0): Promise<void> {
+  async reopenSession(runId: string, key: Key, round = 0, turn = 0): Promise<void> {
     let state = this.active.get(runId)
     if (!state) {
       const stored = this.deps.store.readRun(runId)
@@ -448,11 +505,12 @@ export class Orchestrator {
     }
     const r = roundOf(state.run, round)
     if (!r) throw new Error('That follow-up no longer exists.')
-    const target = targetOf(state.run, key, round)
+    if (key === 'admin') turn = 0
+    const target = targetOf(state.run, key, round, turn)
     const agentId = key === 'admin' ? r.adminAgent : seatOf(state.run, key).agent
     const driver = DRIVERS[agentId]
     if (!target?.session || !driver.interactive) throw new Error(`There is no saved ${driver.name} conversation to reopen.`)
-    const id = terminalId(runId, key, round)
+    const id = terminalId(runId, key, round, turn)
     if (this.deps.terminals.isAlive(id)) return
     const [env, bin] = await Promise.all([agentEnv(), this.deps.resolveBin(agentId)])
     if (!bin) throw new Error(`${driver.name} isn't installed.`)
@@ -500,6 +558,7 @@ export class Orchestrator {
       procs: new Map(),
       stopRequested: new Set(),
       adminStarted: new Set(roundsOf(run).flatMap((r, round) => (r.admin !== null ? [round] : []))),
+      wrapUp: new Set(),
       emitTimer: null,
       saveTimer: null,
       lastStatus: runStatus(run),
@@ -510,7 +569,8 @@ export class Orchestrator {
     return state
   }
 
-  private async runPanelist(state: ActiveRun, seatId: string, round: number): Promise<void> {
+  /** A seat answers at one stage of a round: its opening answer (`turn` 0), or its reply in round `turn` of the discussion. */
+  private async runPanelist(state: ActiveRun, seatId: string, round: number, turn = 0): Promise<void> {
     const settings = this.deps.settings()
     const { run } = state
     const r = roundOf(run, round)!
@@ -519,20 +579,22 @@ export class Orchestrator {
     // The copies of the attached files, if the question came with any.
     const files = attachedPaths(run)
     const filesDir = files.length > 0 ? run.filesDir : undefined
-    const target = r.agents[seatId]!
+    const target = stageOf(r, turn)!.agents[seatId]!
     const model = seat.model || agentSettings.model.trim()
     const effort = await this.effortFor(target, seat.agent, model, seat.effort)
     await this.execute(
       state,
-      { key: seatId, round },
+      { key: seatId, round, turn },
       target,
       DRIVERS[seat.agent],
       {
         role: 'panelist',
         prompt:
-          round === 0
-            ? panelistPrompt(run.question, run.research, settings.askForRanking, !!run.folder, !!run.reportsDir, files)
-            : this.followUpPromptFor(run, seatId, round, settings),
+          turn > 0
+            ? this.discussionPromptFor(run, seatId, round, turn, settings)
+            : round === 0
+              ? panelistPrompt(run.question, run.research, settings.askForRanking, !!run.folder, !!run.reportsDir, files)
+              : this.followUpPromptFor(run, seatId, round, settings),
         folder: run.folder,
         filesDir,
         research: run.research,
@@ -541,13 +603,35 @@ export class Orchestrator {
         extraArgs: splitArgs(agentSettings.extraArgs)
       },
       // Terminal mode: a later reply replaces the answer, and so the saved report.
-      { onLaterReply: () => this.saveReport(state, seatId, round) }
+      { onLaterReply: () => this.saveReport(state, seatId, round, turn) }
     )
-    this.saveReport(state, seatId, round)
-    this.maybeStartAdmin(state, round)
+    this.saveReport(state, seatId, round, turn)
+    this.advance(state, round)
     // A panelist stopped late can outlive the administrator; whoever finishes last releases the run.
     const admin = r.admin
     if (admin && admin.status !== 'running' && admin.status !== 'queued') this.release(state)
+  }
+
+  /**
+   * The rounds before `round`, as one seat may hear them: each question with that seat's final answer
+   * only, or with every seat's under the panel's anonymous labels. A seat's final answer in a round is
+   * its last reply in that round's discussion, or its own answer when there was none.
+   */
+  private heardRounds(run: Run, seatId: string, round: number, hearing: Hearing): HeardRound[] {
+    const all = hearing === 'all'
+    const labels = labelsInOrder(run)
+    return roundsOf(run)
+      .slice(0, round)
+      .map((r) => {
+        const final = finalAnswers(r)
+        return {
+          question: r.question,
+          asked: r.panel.includes(seatId),
+          answers: labels
+            .filter(([, id]) => r.panel.includes(id) && (all || id === seatId))
+            .map(([l, id]) => ({ label: l, own: id === seatId, text: final.get(id)?.text ?? null }))
+        }
+      })
   }
 
   /**
@@ -556,22 +640,8 @@ export class Orchestrator {
    */
   private followUpPromptFor(run: Run, seatId: string, round: number, settings: Settings): string {
     const followUp = run.followUps![round - 1]
-    const all = followUp.hearing === 'all'
-    const labels = Object.entries(run.labels).sort(([a], [b]) => a.localeCompare(b))
-    const label = labels.find(([, id]) => id === seatId)?.[0] ?? '?'
-    const earlier: HeardRound[] = roundsOf(run)
-      .slice(0, round)
-      .map((r) => ({
-        question: r.question,
-        asked: r.panel.includes(seatId),
-        answers: labels
-          .filter(([, id]) => r.panel.includes(id) && (all || id === seatId))
-          .map(([l, id]) => {
-            const agent = r.agents[id]
-            return { label: l, own: id === seatId, text: agent?.status === 'done' && agent.text.trim() ? agent.text : null }
-          })
-      }))
-    return followUpPrompt(followUp.question, followUp.hearing, label, earlier, {
+    const label = labelsInOrder(run).find(([, id]) => id === seatId)?.[0] ?? '?'
+    return followUpPrompt(followUp.question, followUp.hearing, label, this.heardRounds(run, seatId, round, followUp.hearing), {
       research: run.research,
       askForRanking: settings.askForRanking,
       inFolder: !!run.folder,
@@ -580,19 +650,47 @@ export class Orchestrator {
   }
 
   /**
+   * A round of discussion as one seat is asked it: every seat's answer from the stage before, its own
+   * included, under the panel's anonymous labels. In a follow-up, the earlier rounds come too, as the
+   * follow-up's hearing says.
+   */
+  private discussionPromptFor(run: Run, seatId: string, round: number, turn: number, settings: Settings): string {
+    const r = roundOf(run, round)!
+    const before = stageOf(r, turn - 1)!
+    const labels = labelsInOrder(run)
+    const label = labels.find(([, id]) => id === seatId)?.[0] ?? '?'
+    const answers: DiscussionAnswer[] = labels
+      .filter(([, id]) => before.panel.includes(id) && hasAnswer(before.agents[id]))
+      .map(([l, id]) => ({ label: l, own: id === seatId, text: before.agents[id]!.text }))
+    const hearing: Hearing = round === 0 ? 'own' : run.followUps![round - 1].hearing
+    return discussionPrompt(r.question, label, turn, Math.max(turn, r.discuss ?? 0), answers, {
+      research: run.research,
+      askForRanking: settings.askForRanking,
+      inFolder: !!run.folder,
+      files: attachedPaths(run),
+      earlier: round === 0 ? [] : this.heardRounds(run, seatId, round, hearing),
+      hearing
+    })
+  }
+
+  /**
    * A panel that saves reports: write this seat's answer to its file. Called each
    * time the answer is set, and at no other time, so a file edited by hand is
    * only replaced when the panelist itself has said something new. Follow-ups
-   * are not saved: the reports hold the answers to the panel's question.
+   * are not saved: the reports hold the answers to the panel's question. A reply
+   * in the panel's discussion is saved as a file of its own.
    */
-  private saveReport(state: ActiveRun, seatId: string, round: number): void {
+  private saveReport(state: ActiveRun, seatId: string, round: number, turn = 0): void {
     const { run } = state
-    const agent = run.agents[seatId]
-    if (round !== 0 || !run.reportsDir || state.discarded || !agent || agent.status !== 'done' || !agent.text.trim()) return
+    const stage = round === 0 ? stageOf(run, turn) : null
+    const agent = stage?.agents[seatId]
+    if (!stage || !run.reportsDir || state.discarded || !agent || agent.status !== 'done' || !agent.text.trim()) return
     try {
       const name = DRIVERS[seatOf(run, seatId).agent].name
-      const content = reportDocument(run, seatId, name, agent.text, agent.model)
-      agent.reportFile = writeReport(run.reportsDir, reportFileName(run, seatId), content)
+      // The stage as it ran: its seats' efforts name the file.
+      const view = stageView(run, turn)
+      const content = reportDocument(view, seatId, name, agent.text, agent.model, turn)
+      agent.reportFile = writeReport(run.reportsDir, reportFileName(view, seatId, turn), content)
       agent.reportError = null
     } catch (err) {
       console.error(`[${seatId}] saving the report failed`, err)
@@ -602,12 +700,51 @@ export class Orchestrator {
     this.touch(state, true)
   }
 
-  private maybeStartAdmin(state: ActiveRun, round: number): void {
-    if (state.adminStarted.has(round)) return
+  /**
+   * A stage of a round may have finished: once no seat of it is at work, start the next round of
+   * discussion, if more were asked for and at least two panelists have an answer to discuss, or else
+   * the administrator. The discussion ends early once a round of it changes no panelist's answer.
+   */
+  private advance(state: ActiveRun, round: number): void {
+    if (state.adminStarted.has(round) || state.discarded || this.stopping) return
     const r = roundOf(state.run, round)
-    if (!r || r.panel.some((id) => isLive(r.agents[id]))) return
+    if (!r) return
+    const stages = stagesOf(r)
+    const stage = stages[stages.length - 1]
+    if (stage.panel.some((id) => isLive(stage.agents[id]))) return
+    const held = stages.length - 1
+    if (held < (r.discuss ?? 0) && !state.wrapUp.has(round)) {
+      const speakers = stage.panel.filter((id) => hasAnswer(stage.agents[id]))
+      // Every panelist that replied in the last round said its answer didn't change.
+      const settled = held > 0 && speakers.length > 0 && speakers.every((id) => changedAnswer(stage.agents[id]!.text) === false)
+      if (speakers.length >= 2 && !settled) {
+        this.discuss(state, round, speakers)
+        return
+      }
+      r.discussionEnd = settled ? 'settled' : 'too-few'
+    }
     state.adminStarted.add(round)
     void this.runAdmin(state, round)
+  }
+
+  /**
+   * Start the next round of a round's discussion: each of `speakers`, the seats that answered in the
+   * stage before, reads every one of their answers and replies.
+   */
+  private discuss(state: ActiveRun, round: number, speakers: string[]): void {
+    const { run } = state
+    const r = roundOf(run, round)!
+    const before = r.discussion?.length ?? 0
+    const stage = stageOf(r, before)!
+    // Terminal mode: you may have kept talking to a panelist; the others read its latest reply.
+    for (const id of stage.panel) state.capture.get(slotName(id, round, before))?.()
+    const turn: DiscussionTurn = { panel: speakers, agents: {} }
+    for (const id of speakers) turn.agents[id] = newAgentRun(seatOf(run, id).agent)
+    r.discussion = [...(r.discussion ?? []), turn]
+    // The replies are read now, so the stage's terminals close; their conversations can be reopened.
+    for (const id of stage.panel) this.deps.terminals.dispose(terminalId(run.id, id, round, before))
+    this.touch(state, true)
+    for (const id of speakers) void this.runPanelist(state, id, round, before + 1)
   }
 
   private async runAdmin(state: ActiveRun, round: number): Promise<void> {
@@ -615,10 +752,13 @@ export class Orchestrator {
     const r = roundOf(run, round)!
     const settings = this.deps.settings()
     // Terminal mode: you may have kept talking to a panelist; use its latest reply.
-    for (const id of r.panel) state.capture.get(slotName(id, round))?.()
-    const answered = Object.entries(run.labels)
-      .filter(([, id]) => r.agents[id]?.status === 'done' && r.agents[id]!.text.trim())
-      .sort(([a], [b]) => a.localeCompare(b))
+    stagesOf(r).forEach((stage, turn) => {
+      for (const id of stage.panel) state.capture.get(slotName(id, round, turn))?.()
+    })
+    // Each seat's final answer: its last reply in the discussion, or its own answer. Only a seat
+    // that answered on its own takes part in a discussion, so these are the seats that did.
+    const final = finalAnswers(r)
+    const answered = labelsInOrder(run).filter(([, id]) => final.has(id))
 
     const admin: AdminRun = {
       ...newAgentRun(r.adminAgent),
@@ -647,6 +787,18 @@ export class Orchestrator {
               .slice(0, round)
               .map((e) => ({ question: e.question, summary: e.admin?.report?.summary_markdown || null }))
           }
+    // A discussion: each round of it, with the replies given in it.
+    const turns = r.discussion ?? []
+    const discussion: DiscussionHeld | undefined =
+      turns.length > 0
+        ? {
+            rounds: Math.max(turns.length, r.discuss ?? 0),
+            end: r.discussionEnd,
+            turns: turns.map((turn) =>
+              answered.filter(([, id]) => hasAnswer(turn.agents[id])).map(([label, id]) => ({ label, text: turn.agents[id]!.text }))
+            )
+          }
+        : undefined
     const driver = DRIVERS[r.adminAgent]
     const adminSettings = settings.agents[r.adminAgent]
     const model = r.adminModel || adminSettings.model.trim()
@@ -661,14 +813,15 @@ export class Orchestrator {
         role: 'admin',
         prompt: adminPrompt(
           r.question,
-          answered.map(([label, id]) => ({ label, text: r.agents[id]!.text })),
-          meeting
+          answered.filter(([, id]) => hasAnswer(r.agents[id])).map(([label, id]) => ({ label, text: r.agents[id]!.text })),
+          meeting,
+          discussion
         ),
         research: false,
         model,
         effort,
         extraArgs: splitArgs(adminSettings.extraArgs),
-        schema: driver.structuredOutput ? ADMIN_SCHEMA : undefined
+        schema: driver.structuredOutput ? adminSchema(!!discussion) : undefined
       },
       {
         holdDone: true,
@@ -735,7 +888,7 @@ export class Orchestrator {
   ): Promise<{ ok: boolean; structured?: unknown }> {
     if (state.run.mode === 'terminal') return this.executeInTerminal(state, slot, target, driver, base, options)
     const { key } = slot
-    const name = slotName(key, slot.round)
+    const name = slotName(key, slot.round, slot.turn)
     const settings = this.deps.settings()
     const timeoutMs = Math.max(1, settings.timeoutMinutes) * 60_000
     const cwd = path.join(this.deps.tempRoot, state.run.id, name)
@@ -920,8 +1073,9 @@ export class Orchestrator {
     options: { holdDone?: boolean; onLaterReply?: (text: string) => void }
   ): Promise<{ ok: boolean }> {
     const { key, round } = slot
-    const name = slotName(key, round)
-    const id = terminalId(state.run.id, key, round)
+    const turn = slot.turn ?? 0
+    const name = slotName(key, round, turn)
+    const id = terminalId(state.run.id, key, round, turn)
     const markStopped = () => {
       target.status = 'stopped'
       target.endedAt = Date.now()
@@ -963,7 +1117,7 @@ export class Orchestrator {
     // In a folder the user chose, seats of one CLI send the same prompt from the same place. Unless
     // the CLI lets the app choose its session id, nothing in its session files says which seat a
     // conversation belongs to. So those seats start one at a time (see takeTurn).
-    const endTurn = base.folder && !spec.sharesWorkspace ? await this.takeTurn(state, `${round}\n${driver.id}\n${cwd}`, key, target) : () => {}
+    const endTurn = base.folder && !spec.sharesWorkspace ? await this.takeTurn(state, `${round}+${turn}\n${driver.id}\n${cwd}`, key, target) : () => {}
     if (state.stopRequested.has(name) || state.discarded || this.stopping) {
       endTurn()
       markStopped()
@@ -1056,9 +1210,9 @@ export class Orchestrator {
           finish(true)
           return
         }
-        // A later reply (you kept talking to the agent in its terminal). Panelists'
-        // answers are frozen once the administrator has collected them.
-        if (key !== 'admin' && state.adminStarted.has(round)) return
+        // A later reply (you kept talking to the agent in its terminal). Panelists' answers are
+        // frozen once the administrator, or the next round of discussion, has read them.
+        if (key !== 'admin' && (state.adminStarted.has(round) || (roundOf(state.run, round)?.discussion?.length ?? 0) > turn)) return
         target.text = reply.reply
         this.touch(state, true)
         options.onLaterReply?.(reply.reply)
@@ -1190,8 +1344,10 @@ export class Orchestrator {
     if (state.procs.size > 0) return
     // Terminal mode: keep tracking while any of its terminals is open, in any round (later replies, prompts).
     const { run } = state
-    const open = roundsOf(run).some((r, round) =>
-      [...r.panel, 'admin'].some((key) => this.deps.terminals.isAlive(terminalId(run.id, key, round)))
+    const open = roundsOf(run).some(
+      (r, round) =>
+        this.deps.terminals.isAlive(terminalId(run.id, 'admin', round)) ||
+        stagesOf(r).some((stage, turn) => stage.panel.some((key) => this.deps.terminals.isAlive(terminalId(run.id, key, round, turn))))
     )
     if (open) return
     if (runStatus(run) === 'running') return

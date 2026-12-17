@@ -44,6 +44,21 @@ export function seatInfo(run: Run, seatId: string): SeatInfo {
   return { seat, name: meta.name, detail, full: detail ? `${meta.name} (${detail})` : meta.name, color: meta.color }
 }
 
+/** The administrator only sees "Panelist A"; the user sees which model that was. */
+export function deanonymize(text: string, run: Run): string {
+  const labels = run.labels
+  const name = (label: string) => (labels[label] ? seatInfo(run, labels[label]).full : `Panelist ${label}`)
+  return (
+    text
+      // "Panelists A, B and C" -> "Claude Code, Codex and Gemini"
+      .replace(/\bPanelists ([A-Z](?:(?:,\s*|,?\s+and\s+|\s*&\s*)[A-Z])+)\b/g, (_m, list: string) =>
+        list.replace(/\b([A-Z])\b/g, (_l, label: string) => name(label))
+      )
+      // "Panelist A" -> "Claude Code"
+      .replace(/\bPanelist ([A-Z])\b/g, (match, label: string) => (labels[label] ? name(label) : match))
+  )
+}
+
 /** Re-render every `interval` ms while `active` (for live timers). */
 export function useNow(active: boolean, interval = 1000): number {
   const [now, setNow] = useState(() => Date.now())

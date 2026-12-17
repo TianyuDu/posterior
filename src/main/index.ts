@@ -13,6 +13,7 @@ import {
 } from 'electron'
 import {
   AGENT_IDS,
+  MAX_DISCUSS_ROUNDS,
   type AgentId,
   type AgentInfo,
   type AgentQuota,
@@ -25,7 +26,8 @@ import {
   type Settings,
   type StartRunInput,
   type UpdateCheck,
-  runStatus
+  runStatus,
+  stageOf
 } from '../shared/types'
 import { DRIVERS, driverFor } from './agents'
 import { describeFiles, removeAttachments } from './attachments'
@@ -99,7 +101,8 @@ function defaultSettings(): Settings {
     reportsFolder: '',
     checkForUpdates: true,
     hearEachOther: false,
-    developerMode: false
+    developerMode: false,
+    discussRounds: 0
   }
 }
 
@@ -128,7 +131,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     reportsFolder: reportsFolderOf(input.reportsFolder),
     checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates,
     hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther,
-    developerMode: typeof input.developerMode === 'boolean' ? input.developerMode : base.developerMode
+    developerMode: typeof input.developerMode === 'boolean' ? input.developerMode : base.developerMode,
+    discussRounds: assertDiscuss(input.discussRounds)
   }
 }
 
@@ -148,7 +152,7 @@ function reportsDir(): string {
  * reports go to. The paths come from the saved run and the settings; the one
  * path the window may give is the folder being chosen in Settings.
  */
-async function revealReports(runId: unknown, key: unknown, folder: unknown): Promise<void> {
+async function revealReports(runId: unknown, key: unknown, folder: unknown, turn?: unknown): Promise<void> {
   if (runId === undefined || runId === null) {
     const root = reportsFolderOf(folder) || reportsDir()
     // The app's own folder is made on demand; a chosen one that has gone is reported, not made.
@@ -160,7 +164,9 @@ async function revealReports(runId: unknown, key: unknown, folder: unknown): Pro
   }
   const run = await loadRun(assertRunId(runId))
   if (!run?.reportsDir) throw new Error('This panel saved no reports.')
-  const file = key === undefined || key === null ? null : (run.agents[assertSeatKey(key)]?.reportFile ?? null)
+  // A reply in the panel's discussion has a file of its own.
+  const stage = stageOf(run, assertTurn(turn))
+  const file = key === undefined || key === null ? null : (stage?.agents[assertSeatKey(key)]?.reportFile ?? null)
   if (file && fs.existsSync(file)) {
     shell.showItemInFolder(file)
     return
@@ -456,13 +462,25 @@ function assertRound(value: unknown): number {
   throw new Error('Unknown round')
 }
 
-/** A follow-up from the renderer: a question, the seats to ask and what they hear. */
+/** A stage of a round: 0 (also when not given) its opening answers, t its t-th round of discussion. */
+function assertTurn(value: unknown): number {
+  if (value === undefined || value === null) return 0
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISCUSS_ROUNDS) return value
+  throw new Error('Unknown round of discussion')
+}
+
+/** Rounds of discussion asked for: a whole number from 0 to MAX_DISCUSS_ROUNDS (0 for anything else). */
+function assertDiscuss(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISCUSS_ROUNDS ? value : 0
+}
+
+/** A follow-up from the renderer: a question, the seats to ask, what they hear and how long they discuss it. */
 function assertFollowUp(value: unknown): FollowUpInput {
   const v = (value ?? {}) as Partial<FollowUpInput>
   const question = typeof v.question === 'string' ? v.question : ''
   if (question.length > 100_000) throw new Error('That question is too long.')
   const seats = Array.isArray(v.seats) ? v.seats.slice(0, 12).map(assertSeatKey).filter((key) => key !== 'admin') : []
-  return { question, seats, hearing: v.hearing === 'all' ? 'all' : 'own' }
+  return { question, seats, hearing: v.hearing === 'all' ? 'all' : 'own', discuss: assertDiscuss(v.discuss) }
 }
 
 // Kimi's usage is fetched live (it starts its local server for a moment), so keep it briefly.
@@ -589,7 +607,9 @@ function registerIpc(): void {
   })
   ipcMain.handle('files:describe', (_e, paths?: unknown) => describeFiles(paths))
   ipcMain.handle('files:reveal', (_e, runId?: unknown) => revealAttachments(runId))
-  ipcMain.handle('reports:reveal', (_e, runId?: unknown, key?: unknown, folder?: unknown) => revealReports(runId, key, folder))
+  ipcMain.handle('reports:reveal', (_e, runId?: unknown, key?: unknown, folder?: unknown, turn?: unknown) =>
+    revealReports(runId, key, folder, turn)
+  )
   ipcMain.handle('quota:get', (_e, refresh?: boolean) => readQuotas(!!refresh))
   ipcMain.handle('update:check', (_e, manual?: unknown) => checkForUpdate(manual === true))
   // The address is the one the app worked out from the release it found, never one from the window.
@@ -609,14 +629,15 @@ function registerIpc(): void {
       folder: assertFolder(input?.folder),
       reports: !!input?.reports,
       // Checked again where the panel starts (describeFiles), just before they are copied.
-      files: Array.isArray(input?.files) ? input.files : undefined
+      files: Array.isArray(input?.files) ? input.files : undefined,
+      discuss: assertDiscuss(input?.discuss)
     })
   )
   ipcMain.handle('run:follow-up', (_e, runId: unknown, input: unknown) =>
     orchestrator.askFollowUp(assertRunId(runId), assertFollowUp(input))
   )
-  ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown, round?: unknown) =>
-    orchestrator.stopAgent(assertRunId(runId), assertSeatKey(key), assertRound(round))
+  ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown, round?: unknown, turn?: unknown) =>
+    orchestrator.stopAgent(assertRunId(runId), assertSeatKey(key), assertRound(round), assertTurn(turn))
   )
   ipcMain.handle('run:summarize', (_e, runId: unknown, round?: unknown) =>
     orchestrator.summarizeNow(assertRunId(runId), assertRound(round))
@@ -625,8 +646,8 @@ function registerIpc(): void {
     orchestrator.rerunAdmin(assertRunId(runId), assertSeat(admin), assertRound(round))
   )
   ipcMain.handle('run:end-sessions', (_e, runId: unknown) => orchestrator.endSessions(assertRunId(runId)))
-  ipcMain.handle('run:reopen', (_e, runId: unknown, key: unknown, round?: unknown) =>
-    orchestrator.reopenSession(assertRunId(runId), assertSeatKey(key), assertRound(round))
+  ipcMain.handle('run:reopen', (_e, runId: unknown, key: unknown, round?: unknown, turn?: unknown) =>
+    orchestrator.reopenSession(assertRunId(runId), assertSeatKey(key), assertRound(round), assertTurn(turn))
   )
 
   // Terminals (fire-and-forget; unknown ids are ignored).

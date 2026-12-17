@@ -92,7 +92,15 @@ export interface Settings {
    * Stored under the name it had at first, developer mode.
    */
   developerMode: boolean
+  /**
+   * Rounds of discussion before the administrator sums up (0: none, at most `MAX_DISCUSS_ROUNDS`): in each,
+   * every panelist reads the others' latest answers, replies and answers again. For the next question or follow-up.
+   */
+  discussRounds: number
 }
+
+/** The most rounds of discussion a question can be given. */
+export const MAX_DISCUSS_ROUNDS = 3
 
 /** A release of the app newer than the one that is running. */
 export interface AppUpdate {
@@ -229,6 +237,26 @@ export interface ConsensusRating {
   reason: string
 }
 
+/**
+ * One point the consensus rests on, as the administrator traced it to the panelists. The app works out
+ * each panelist's share of the consensus from these (src/shared/attribution.ts).
+ */
+export interface ConsensusPoint {
+  point: string
+  /** How much the answer rests on it: 3 the bottom line or a main reason for it, 2 a supporting point, 1 a minor point or caveat. */
+  weight: number
+  /**
+   * Anonymous labels of the panelists who brought the point to the panel: in their own answers or, after a
+   * discussion, those who made it at the stage where it first appeared. A panelist that took it up only
+   * after reading it from another did not raise it.
+   */
+  raised_by: string[]
+  /** After a discussion: where it first appeared (0: the opening answers, t: round t of the discussion). */
+  round?: number
+  /** After a discussion: the panelists whose final answer makes the point, whoever raised it. */
+  held_by?: string[]
+}
+
 export interface AdminReport {
   summary_markdown: string
   factors: MatrixFactor[]
@@ -239,6 +267,8 @@ export interface AdminReport {
   disagreements: { topic: string; detail: string }[]
   unique_insights: { panelist: string; point: string }[]
   admin_additions: string[]
+  /** The points the summary's answer rests on, with who raised each. Reports saved before #119 have none. */
+  points?: ConsensusPoint[]
 }
 
 export interface AdminRun extends AgentRun {
@@ -301,9 +331,34 @@ export interface Run {
   adminEffort?: string
   /** null while the administrator is still waiting for panelists. */
   admin: AdminRun | null
+  /** Rounds of discussion asked for before the administrator sums up (0 or missing: none). */
+  discuss?: number
+  /** The rounds of discussion held so far, in order. */
+  discussion?: DiscussionTurn[]
+  /** Why the discussion ended before the rounds asked for. Missing: it ran them all, or none were asked for. */
+  discussionEnd?: DiscussionEnd
   /** Follow-up questions, in the order they were asked: each is a round of its own after the panel's question. */
   followUps?: FollowUp[]
 }
+
+/**
+ * One round of a panel's discussion: every panelist with an answer read the others' latest answers,
+ * replied to them and gave its answer again.
+ */
+export interface DiscussionTurn {
+  /** Seat ids that took part, in the panel's order: those that answered in the stage before. */
+  panel: string[]
+  /** Seat id -> its reply: what it makes of the others' answers, then its answer again. */
+  agents: Record<string, AgentRun>
+}
+
+/**
+ * Why a discussion stopped before the rounds asked for:
+ * - settled: in a round, no panelist changed its answer;
+ * - too-few: fewer than two panelists had an answer to discuss;
+ * - summarized: you asked for the summary (Summarize now).
+ */
+export type DiscussionEnd = 'settled' | 'too-few' | 'summarized'
 
 /**
  * What a panelist answering a follow-up is given of the earlier rounds:
@@ -329,13 +384,26 @@ export interface FollowUp {
   adminEffort?: string
   /** null while the administrator is still waiting for the seats asked. */
   admin: AdminRun | null
+  /** Rounds of discussion asked for before the administrator sums up (0 or missing: none). */
+  discuss?: number
+  discussion?: DiscussionTurn[]
+  discussionEnd?: DiscussionEnd
 }
 
 /**
- * One round of a panel: a question, the seats asked, their answers and the administrator's
- * report. The run itself is the first round; each follow-up is another.
+ * One round of a panel: a question, the seats asked, their answers, the discussion that followed, if
+ * any, and the administrator's report. The run itself is the first round; each follow-up is another.
  */
-export type Round = Pick<Run, 'question' | 'panel' | 'agents' | 'adminAgent' | 'adminModel' | 'adminEffort' | 'admin'>
+export type Round = Pick<
+  Run,
+  'question' | 'panel' | 'agents' | 'adminAgent' | 'adminModel' | 'adminEffort' | 'admin' | 'discuss' | 'discussion' | 'discussionEnd'
+>
+
+/**
+ * A stage of a round: its opening answers (stage 0), or one round of its discussion (stage t). Each
+ * gives the seats that took part and their answers.
+ */
+export type Stage = Pick<Round, 'panel' | 'agents'>
 
 /** One usage window of a subscription (e.g. "5 hours", "Week"). */
 export interface QuotaWindow {
@@ -386,6 +454,8 @@ export interface StartRunInput {
   reports?: boolean
   /** Absolute paths of files to attach: the app copies them, and the panelists read the copies. */
   files?: string[]
+  /** Rounds of discussion before the administrator sums up (0 or missing: none). */
+  discuss?: number
 }
 
 export interface FollowUpInput {
@@ -393,6 +463,8 @@ export interface FollowUpInput {
   /** The seats to ask, by id: some or all of the panel's. */
   seats: string[]
   hearing: Hearing
+  /** Rounds of discussion before the administrator sums up (0 or missing: none). */
+  discuss?: number
 }
 
 export type MenuAction = 'new' | 'settings' | 'check-updates'
@@ -410,8 +482,11 @@ export interface PosteriorApi {
    * rounds as `hearing` says, then the administrator sums up their answers.
    */
   askFollowUp(runId: string, input: FollowUpInput): Promise<Run>
-  /** `round`: 0 (the default) is the panel's question, n its n-th follow-up; the same below. */
-  stopAgent(runId: string, seatId: string, round?: number): Promise<void>
+  /**
+   * `round`: 0 (the default) is the panel's question, n its n-th follow-up; the same below. `turn`: 0 (the
+   * default) is the round's opening answers, t its t-th round of discussion.
+   */
+  stopAgent(runId: string, seatId: string, round?: number, turn?: number): Promise<void>
   summarizeNow(runId: string, round?: number): Promise<void>
   rerunAdmin(runId: string, admin: SeatSpec, round?: number): Promise<void>
   revealRunsFolder(): Promise<void>
@@ -422,8 +497,9 @@ export interface PosteriorApi {
   /**
    * Show saved reports in Finder: one seat's file, a run's folder, or, with no run,
    * the folder all reports go to (`folder`: the one being chosen in Settings, not yet saved).
+   * `turn`: the seat's reply in that round of the panel's discussion (0, the default: its own answer).
    */
-  revealReports(runId?: string, seatId?: string, folder?: string): Promise<void>
+  revealReports(runId?: string, seatId?: string, folder?: string, turn?: number): Promise<void>
   /** Ask the user for files to attach with the system's dialog. Their paths, or null: cancelled. */
   chooseFiles(): Promise<string[] | null>
   /**
@@ -450,7 +526,7 @@ export interface PosteriorApi {
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
   endSessions(runId: string): Promise<void>
   /** Open an agent's saved conversation again in a terminal (claude --resume, codex resume, kimi -S). */
-  reopenSession(runId: string, seatId: string, round?: number): Promise<void>
+  reopenSession(runId: string, seatId: string, round?: number, turn?: number): Promise<void>
   /** Show a terminal in a pane: the main process replies with a snapshot (reset) and then live output. */
   terminalAttach(id: string): void
   terminalDetach(id: string): void
@@ -532,10 +608,52 @@ export function roundView(run: Run, round: number): Run {
     adminModel: followUp.adminModel,
     adminEffort: followUp.adminEffort,
     admin: followUp.admin,
+    discuss: followUp.discuss,
+    discussion: followUp.discussion,
+    discussionEnd: followUp.discussionEnd,
     // A follow-up's answers are not saved as reports.
     reportsDir: undefined,
     followUps: undefined
   }
+}
+
+/** A round's stages: its opening answers, then each round of its discussion held so far. */
+export function stagesOf(round: Round): Stage[] {
+  return [round, ...(round.discussion ?? [])]
+}
+
+/** Stage 0 is a round's opening answers, stage t its t-th round of discussion. null: there is no such stage. */
+export function stageOf(round: Round, turn: number): Stage | null {
+  return turn === 0 ? round : (round.discussion?.[turn - 1] ?? null)
+}
+
+/**
+ * The run as one stage of a round sees it (`run` is the round's view, from roundView): that stage's
+ * seats and answers in place of the opening ones. Stage 0 is the round's opening answers.
+ */
+export function stageView(run: Run, turn: number): Run {
+  const stage = turn === 0 ? null : run.discussion?.[turn - 1]
+  return stage ? { ...run, panel: stage.panel, agents: stage.agents } : run
+}
+
+/** The agent gave an answer: it finished, with some text. */
+export function hasAnswer(agent: AgentRun | null | undefined): agent is AgentRun {
+  return !!agent && agent.status === 'done' && !!agent.text.trim()
+}
+
+/**
+ * Each seat's final answer in a round: its reply in the last stage it answered in (the opening
+ * answers, or a round of the discussion), and that stage. Seats with no answer are left out.
+ */
+export function finalAnswers(round: Round): Map<string, { text: string; turn: number }> {
+  const answers = new Map<string, { text: string; turn: number }>()
+  stagesOf(round).forEach((stage, turn) => {
+    for (const id of stage.panel) {
+      const agent = stage.agents[id]
+      if (hasAnswer(agent)) answers.set(id, { text: agent.text, turn })
+    }
+  })
+  return answers
 }
 
 function isAtWork(agent: AgentRun | null | undefined): boolean {
@@ -544,7 +662,7 @@ function isAtWork(agent: AgentRun | null | undefined): boolean {
 
 /** How one round stands: running while a seat or the administrator works, then done or failed. */
 export function roundStatus(round: Round): RunStatus {
-  if (Object.values(round.agents).some(isAtWork)) return 'running'
+  if (stagesOf(round).some((stage) => Object.values(stage.agents).some(isAtWork))) return 'running'
   if (!round.admin) return 'error'
   if (isAtWork(round.admin)) return 'running'
   return round.admin.status === 'done' && round.admin.report ? 'done' : 'error'

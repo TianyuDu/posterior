@@ -56,18 +56,22 @@ export function runReportsDir(root: string, run: Pick<Run, 'id' | 'createdAt' | 
   return fs.existsSync(dir) ? `${dir} ${run.id.split('-').pop()}` : dir
 }
 
-/** "claude-opus-high.md", "codex-2.md": the seat's id, then its model and effort when it has them. */
-export function reportFileName(run: Run, seatId: string): string {
+/**
+ * "claude-opus-high.md", "codex-2.md": the seat's id, then its model and effort when it has them. A reply
+ * in round `turn` of the panel's discussion: "claude-opus-high-discussion-1.md".
+ */
+export function reportFileName(run: Run, seatId: string, turn = 0): string {
   const detail = slug(seatDetail(seatAsRan(run, seatId)), 40)
-  return `${slug(seatId, 24) || 'panelist'}${detail ? `-${detail}` : ''}.md`
+  return `${slug(seatId, 24) || 'panelist'}${detail ? `-${detail}` : ''}${turn > 0 ? `-discussion-${turn}` : ''}.md`
 }
 
 
 /**
  * The file's text: who answered what and when, then the answer as the panelist wrote it.
- * `name` is the agent's name ("Claude Code"), `model` the model its CLI reported, if any.
+ * `name` is the agent's name ("Claude Code"), `model` the model its CLI reported, if any, and
+ * `turn` the round of the panel's discussion the answer is a reply in (0: its own answer).
  */
-export function reportDocument(run: Run, seatId: string, name: string, answer: string, model?: string | null): string {
+export function reportDocument(run: Run, seatId: string, name: string, answer: string, model?: string | null, turn = 0): string {
   const detail = seatDetail(seatAsRan(run, seatId)) || (model ?? '')
   const question = run.question
     .trim()
@@ -80,6 +84,7 @@ export function reportDocument(run: Run, seatId: string, name: string, answer: s
     `- Web search: ${run.research ? 'on' : 'off'}`,
     ...(run.folder ? [`- Folder: ${path.basename(run.folder)}`] : []),
     ...(run.files?.length ? [`- Attached: ${run.files.map((file) => file.name).join(', ')}`] : []),
+    ...(turn > 0 ? [`- Discussion: the panelist's reply in round ${turn}, after reading the other panelists' answers`] : []),
     '- Saved by Posterior, as the panelist wrote it.'
   ]
   return `${question}\n\n${facts.join('\n')}\n\n---\n\n${answer.trim()}\n`

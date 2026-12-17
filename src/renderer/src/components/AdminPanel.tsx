@@ -1,31 +1,17 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CircleStop, ClipboardList, Hand, Lightbulb, RefreshCw, Split, Sparkles, SquareTerminal } from 'lucide-react'
-import { seatDetail, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
-import { AGENT_META, api, elapsed, errorMessage, seatInfo } from '../lib'
+import { finalAnswers, seatDetail, stagesOf, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
+import { AGENT_META, api, deanonymize, elapsed, errorMessage, seatInfo } from '../lib'
 import { Consensus } from './Consensus'
 import { Estimates } from './Estimates'
 import { Markdown } from './Markdown'
 import { Matrix } from './Matrix'
+import { Shares } from './Shares'
 import { StatusPill, Thinking } from './StatusPill'
 import { TerminalView } from './TerminalView'
 import { UsageNote } from './Usage'
 
 type Tab = 'overview' | 'disagreements' | 'raw'
-
-/** The administrator only sees "Panelist A"; the user sees which model that was. */
-function deanonymize(text: string, run: Run): string {
-  const labels = run.labels
-  const name = (label: string) => (labels[label] ? seatInfo(run, labels[label]).full : `Panelist ${label}`)
-  return (
-    text
-      // "Panelists A, B and C" -> "Claude Code, Codex and Gemini"
-      .replace(/\bPanelists ([A-Z](?:(?:,\s*|,?\s+and\s+|\s*&\s*)[A-Z])+)\b/g, (_m, list: string) =>
-        list.replace(/\b([A-Z])\b/g, (_l, label: string) => name(label))
-      )
-      // "Panelist A" -> "Claude Code"
-      .replace(/\bPanelist ([A-Z])\b/g, (match, label: string) => (labels[label] ? name(label) : match))
-  )
-}
 
 interface Props {
   /** The run as this report's round sees it (roundView). */
@@ -54,11 +40,17 @@ export function AdminPanel({ run, round, agents, now }: Props) {
   const meta = AGENT_META[run.adminAgent]
   // The effort it ran with, once it has started: low effort can lower the one chosen.
   const adminDetail = seatDetail({ agent: run.adminAgent, model: run.adminModel ?? '', effort: admin?.effort ?? run.adminEffort ?? '' })
-  const panelLive = run.panel.filter((id) => {
-    const status = run.agents[id]?.status
+  // The stage the round is at: its opening answers, or the round of discussion under way.
+  const stages = stagesOf(run)
+  const turn = stages.length - 1
+  const stage = stages[turn]
+  const panelLive = stage.panel.filter((id) => {
+    const status = stage.agents[id]?.status
     return status === 'running' || status === 'queued'
   })
-  const answered = run.panel.filter((id) => run.agents[id]?.status === 'done')
+  // Seats with an answer to sum up: their last reply, at whatever stage.
+  const answered = [...finalAnswers(run).keys()]
+  const discuss = run.discuss ?? 0
   const adminLive = admin?.status === 'running' || admin?.status === 'queued'
   const installed = agents.filter((a) => a.installed)
   const time = admin ? elapsed(admin.startedAt, admin.endedAt, now) : null
@@ -83,7 +75,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
 
   let status
   if (!admin) {
-    status = panelLive.length ? <StatusPill status="queued" label="Waiting for the panel" /> : null
+    status = panelLive.length ? <StatusPill status="queued" label={turn > 0 ? 'The panel is discussing' : 'Waiting for the panel'} /> : null
   } else if (adminLive) {
     status = <StatusPill status="running" label="Collecting feedback" />
   } else {
@@ -146,7 +138,15 @@ export function AdminPanel({ run, round, agents, now }: Props) {
           <button
             className="btn small"
             disabled={answered.length === 0}
-            title={answered.length === 0 ? 'Wait until at least one agent has answered' : 'Stop the agents still running and summarize the answers so far'}
+            title={
+              answered.length === 0
+                ? 'Wait until at least one agent has answered'
+                : turn > 0
+                  ? 'End the discussion: stop the agents still replying, and summarize where each one stands'
+                  : discuss > 0
+                    ? 'Stop the agents still running and summarize the answers so far, without a discussion'
+                    : 'Stop the agents still running and summarize the answers so far'
+            }
             onClick={() => void act(() => api.summarizeNow(run.id, round))}
           >
             <Sparkles size={13} /> Summarize now
@@ -192,12 +192,16 @@ export function AdminPanel({ run, round, agents, now }: Props) {
       {!admin && (
         <div className="admin-waiting">
           <div className="progress">
-            <div className="progress-bar" style={{ width: `${(100 * (run.panel.length - panelLive.length)) / run.panel.length}%` }} />
+            <div className="progress-bar" style={{ width: `${(100 * (stage.panel.length - panelLive.length)) / Math.max(1, stage.panel.length)}%` }} />
           </div>
           <p className="muted">
-            {panelLive.length
-              ? `${run.panel.length - panelLive.length} of ${run.panel.length} agents finished. The administrator starts once every agent is done, or when you click Summarize now.`
-              : 'No agent finished with an answer.'}
+            {!panelLive.length
+              ? 'No agent finished with an answer.'
+              : turn > 0
+                ? `Discussion, round ${turn} of ${Math.max(turn, discuss)}: ${stage.panel.length - panelLive.length} of ${stage.panel.length} panelists have replied. The administrator starts once the discussion is over, or when you click Summarize now.`
+                : discuss > 0
+                  ? `${stage.panel.length - panelLive.length} of ${stage.panel.length} agents finished. Once they all have, they discuss each other's answers for up to ${discuss} round${discuss === 1 ? '' : 's'}, then the administrator sums up. Summarize now skips the discussion.`
+                  : `${stage.panel.length - panelLive.length} of ${stage.panel.length} agents finished. The administrator starts once every agent is done, or when you click Summarize now.`}
           </p>
         </div>
       )}
@@ -249,9 +253,12 @@ export function AdminPanel({ run, round, agents, now }: Props) {
             </button>
           </div>
 
-          {/* The report opens with how far the models agree. */}
+          {/* The report opens with how far the models agree, then where their consensus comes from. */}
           {tab === 'overview' && (
-            <Consensus report={report} panelists={admin.panelists} reason={deanonymize(report.consensus?.reason ?? '', run)} />
+            <>
+              <Consensus report={report} panelists={admin.panelists} reason={deanonymize(report.consensus?.reason ?? '', run)} />
+              <Shares report={report} run={run} panelists={admin.panelists} />
+            </>
           )}
 
           {/* On a wide window the summary sits beside the data; otherwise above it. */}

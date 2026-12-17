@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, t
 import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Paperclip, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
 import { AGENT_META, api, errorMessage, fileSize } from '../lib'
+import { DiscussChip } from './DiscussChip'
 import { LowEffortChip } from './LowEffortChip'
 import { Logo } from './Logo'
 import { SeatMenu, modelLabel } from './SeatMenu'
@@ -117,7 +118,8 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
         mode,
         folder: folder || undefined,
         reports,
-        files: files.length > 0 ? files.map((f) => f.path) : undefined
+        files: files.length > 0 ? files.map((f) => f.path) : undefined,
+        discuss: settings.discussRounds
       })
     } catch (err) {
       setError(errorMessage(err))
@@ -408,6 +410,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
               <FileText size={14} />
               {reports ? 'Reports on' : 'Reports off'}
             </button>
+            <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
             <LowEffortChip settings={settings} onSettingsChange={onSettingsChange} />
             <div className="seat-wrap">
               <button

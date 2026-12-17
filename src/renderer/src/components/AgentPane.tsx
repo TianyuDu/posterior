@@ -15,6 +15,7 @@ import {
   Wrench
 } from 'lucide-react'
 import type { ActivityKind, Run } from '../../../shared/types'
+import { changedAnswer } from '../../../shared/discussion'
 import { api, elapsed, errorMessage, seatInfo, useStickToBottom } from '../lib'
 import { Markdown } from './Markdown'
 import { StatusPill, Thinking } from './StatusPill'
@@ -41,10 +42,12 @@ const ACTIVITY_NOUN: Record<ActivityKind, [string, string]> = {
 }
 
 interface Props {
-  /** The run as this pane's round sees it (roundView). */
+  /** The run as this pane's round and stage see it (roundView, then stageView). */
   run: Run
   /** 0: the panel's question; n: its n-th follow-up. */
   round: number
+  /** 0: the round's opening answers; t: its t-th round of discussion. */
+  turn: number
   seatId: string
   label: string | undefined
   now: number
@@ -59,7 +62,7 @@ function headClick(e: MouseEvent<HTMLElement>, onToggle: () => void) {
 }
 
 /** A panel that saves reports: the seat's file, one click from Finder. */
-function ReportButton({ run, seatId, onError }: { run: Run; seatId: string; onError(message: string | null): void }) {
+function ReportButton({ run, seatId, turn, onError }: { run: Run; seatId: string; turn: number; onError(message: string | null): void }) {
   const file = run.agents[seatId]?.reportFile
   if (!file) return null
   return (
@@ -68,7 +71,7 @@ function ReportButton({ run, seatId, onError }: { run: Run; seatId: string; onEr
       title={`Report saved as ${file.split('/').pop()}. Click to show it in Finder.`}
       onClick={() => {
         onError(null)
-        api.revealReports(run.id, seatId).catch((err) => onError(errorMessage(err)))
+        api.revealReports(run.id, seatId, undefined, turn).catch((err) => onError(errorMessage(err)))
       }}
     >
       <FileCheck size={14} />
@@ -99,9 +102,31 @@ function seatAhead(run: Run, seatId: string): string | null {
   return ahead
 }
 
-/** A pane's element id, for scrolling to it: "pane-codex", or "pane-codex-r2" in the second follow-up. */
-export function paneId(seatId: string, round: number): string {
-  return `pane-${seatId}${round ? `-r${round}` : ''}`
+/**
+ * A pane's element id, for scrolling to it: "pane-codex", "pane-codex-r2" in the second follow-up,
+ * "pane-codex-d1" for its reply in the first round of discussion.
+ */
+export function paneId(seatId: string, round: number, turn = 0): string {
+  return `pane-${seatId}${round ? `-r${round}` : ''}${turn ? `-d${turn}` : ''}`
+}
+
+/** A reply in a round of discussion: whether the panelist says its answer changed. */
+function ChangedTag({ text, turn }: { text: string; turn: number }) {
+  if (turn === 0 || !text) return null
+  const changed = changedAnswer(text)
+  if (changed === null) return null
+  return (
+    <span
+      className={`pane-tag ${changed ? 'changed' : ''}`}
+      title={
+        changed
+          ? 'It says its answer changed in substance in this round, after reading the others'
+          : 'It says its answer did not change in substance in this round'
+      }
+    >
+      {changed ? 'Changed' : 'Unchanged'}
+    </span>
+  )
 }
 
 export function AgentPane(props: Props) {
@@ -109,7 +134,7 @@ export function AgentPane(props: Props) {
 }
 
 /** Terminal mode: the agent's real CLI, live, with its collected answer one click away. */
-function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: Props) {
+function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggle }: Props) {
   const agent = run.agents[seatId]
   const meta = seatInfo(run, seatId)
   const alive = !!agent?.terminal?.alive
@@ -138,7 +163,7 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
 
   return (
     <section
-      id={paneId(seatId, round)}
+      id={paneId(seatId, round, turn)}
       className={`pane terminal-pane status-${agent.status} ${collapsed ? 'collapsed' : ''} ${alive && agent.attention ? 'needs-you' : ''}`}
       style={{ '--agent': meta.color } as CSSProperties}
     >
@@ -160,12 +185,13 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
             <Hand size={12} /> {agent.attention}
           </span>
         )}
+        <ChangedTag text={agent.status === 'done' ? agent.text : ''} turn={turn} />
         {label && (
-          <span className="panelist-tag" title="The administrator sees this answer anonymously under this label">
+          <span className="panelist-tag" title="The administrator and the other panelists see this answer anonymously under this label">
             {label}
           </span>
         )}
-        <StatusPill status={agent.status} label={agent.status === 'done' ? 'Answered' : undefined} />
+        <StatusPill status={agent.status} label={agent.status === 'done' ? (turn > 0 ? 'Replied' : 'Answered') : undefined} />
         {time && <span className="timer">{time}</span>}
         {(agent.terminal || agent.text) && (
           <div className="view-toggle" role="tablist">
@@ -180,19 +206,19 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
             <button
               className={!showTerminal ? 'on' : ''}
               disabled={!agent.text}
-              title="The answer the administrator receives"
+              title={turn > 0 ? 'Its reply in this round of the discussion' : 'The answer the administrator receives'}
               onClick={() => setView('answer')}
             >
               <FileText size={13} />
             </button>
           </div>
         )}
-        <ReportButton run={run} seatId={seatId} onError={setActionError} />
+        <ReportButton run={run} seatId={seatId} turn={turn} onError={setActionError} />
         {alive ? (
           <button
             className="icon-btn"
             title={agent.status === 'running' ? 'Stop this agent' : 'Close this terminal (the answer is kept)'}
-            onClick={() => void act(() => api.stopAgent(run.id, seatId, round))}
+            onClick={() => void act(() => api.stopAgent(run.id, seatId, round, turn))}
           >
             <CircleStop size={15} />
           </button>
@@ -201,7 +227,7 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
             <button
               className="icon-btn pane-reopen"
               title="Reopen this conversation in a terminal"
-              onClick={() => void act(() => api.reopenSession(run.id, seatId, round))}
+              onClick={() => void act(() => api.reopenSession(run.id, seatId, round, turn))}
             >
               <RotateCcw size={14} />
             </button>
@@ -225,7 +251,11 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
         ) : (
           !agent.error && (
             <p className="muted">
-              {agent.status === 'stopped' ? 'Stopped before it answered. The administrator left it out.' : 'No answer.'}
+              {agent.status === 'stopped'
+                ? turn > 0
+                  ? 'Stopped before it replied. Its answer from before stands.'
+                  : 'Stopped before it answered. The administrator left it out.'
+                : 'No answer.'}
             </p>
           )
         )}
@@ -237,7 +267,7 @@ function TerminalPane({ run, round, seatId, label, now, collapsed, onToggle }: P
 }
 
 /** Background mode: the CLI's streamed answer. */
-function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Props) {
+function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle }: Props) {
   const agent = run.agents[seatId]
   const meta = seatInfo(run, seatId)
   const [showActivity, setShowActivity] = useState(false)
@@ -255,7 +285,7 @@ function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Pro
 
   return (
     <section
-      id={paneId(seatId, round)}
+      id={paneId(seatId, round, turn)}
       className={`pane status-${agent.status} ${collapsed ? 'collapsed' : ''}`}
       style={{ '--agent': meta.color } as CSSProperties}
     >
@@ -272,16 +302,17 @@ function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Pro
         </div>
         <UsageNote usage={agent.usage} who={meta.name} />
         <span className="spacer" />
+        <ChangedTag text={agent.status === 'done' ? agent.text : ''} turn={turn} />
         {label && (
-          <span className="panelist-tag" title="The administrator sees this answer anonymously under this label">
+          <span className="panelist-tag" title="The administrator and the other panelists see this answer anonymously under this label">
             {label}
           </span>
         )}
-        <StatusPill status={agent.status} />
+        <StatusPill status={agent.status} label={agent.status === 'done' && turn > 0 ? 'Replied' : undefined} />
         {time && <span className="timer">{time}</span>}
-        <ReportButton run={run} seatId={seatId} onError={setActionError} />
+        <ReportButton run={run} seatId={seatId} turn={turn} onError={setActionError} />
         {live && (
-          <button className="icon-btn" title="Stop this agent" onClick={() => void api.stopAgent(run.id, seatId, round)}>
+          <button className="icon-btn" title="Stop this agent" onClick={() => void api.stopAgent(run.id, seatId, round, turn)}>
             <CircleStop size={15} />
           </button>
         )}
@@ -319,7 +350,11 @@ function StreamPane({ run, round, seatId, label, now, collapsed, onToggle }: Pro
         ) : (
           !agent.error && (
             <p className="muted">
-              {agent.status === 'stopped' ? 'Stopped before it answered. The administrator left it out.' : 'No answer.'}
+              {agent.status === 'stopped'
+                ? turn > 0
+                  ? 'Stopped before it replied. Its answer from before stands.'
+                  : 'Stopped before it answered. The administrator left it out.'
+                : 'No answer.'}
             </p>
           )
         )}

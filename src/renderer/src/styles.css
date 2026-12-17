@@ -1913,6 +1913,110 @@ kbd {
   font-size: 12px;
 }
 
+/* --------------------------------------------------------------- discussion */
+
+/* The rounds of discussion, chosen from a short menu of glass under the chip. */
+.chip-menu {
+  width: 300px;
+  padding: 8px;
+}
+
+.chip-menu h4 {
+  margin: 4px 6px 6px;
+}
+
+.chip-menu-item {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.chip-menu-item:hover {
+  background: var(--hover);
+}
+
+.chip-menu-item.on {
+  background: var(--glass-lit);
+  box-shadow: var(--rim);
+}
+
+.chip-menu-check {
+  display: grid;
+  place-items: center;
+  height: 17px;
+}
+
+.chip-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chip-menu-label {
+  font-weight: 550;
+}
+
+.chip-menu-note {
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.chip-menu-foot {
+  margin: 8px 8px 2px !important;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* A round of discussion is headed like the panel, under its answers. */
+.discussion-head {
+  margin-top: 22px;
+}
+
+.discussion-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.discussion-head h2 svg {
+  color: var(--text-3);
+}
+
+/* Why the discussion stopped before the rounds asked for. */
+.discussion-end {
+  margin: 14px 2px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* In a round of discussion, whether the panelist says its answer changed. */
+.pane-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--capsule);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.pane-tag.changed {
+  box-shadow: none;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
 /* ------------------------------------------------------------------- panes */
 
 .panes {
@@ -2875,6 +2979,209 @@ kbd {
   white-space: nowrap;
 }
 
+/* ------------------------------------------------------------------ shares */
+
+/* Where the consensus comes from: each model's share, largest first, as a meter whose track is the
+   whole consensus and whose ink is the share, with the figure in a column of its own. The model's
+   dot beside its name carries its identity, so the meters need no colour of their own. */
+.shares {
+  margin-bottom: 26px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+  user-select: text;
+}
+
+.shares-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shares-head .check-inline {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.share-chart {
+  display: grid;
+  grid-template-columns: max-content minmax(140px, 440px) max-content;
+  margin-top: 10px;
+}
+
+/* A row is a box of its own, for hover and focus, laid on the chart's columns. */
+.share-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 28px;
+  border-radius: 6px;
+  outline: none;
+  cursor: default;
+}
+
+.share-row:hover,
+.share-row:focus-visible {
+  background: var(--hover);
+}
+
+.share-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.share-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 16px 0 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.share-detail {
+  color: var(--text-3);
+  font: 11px var(--mono);
+}
+
+.share-meter {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-3);
+}
+
+.share-fill {
+  width: max(3px, calc(var(--share) * 100%));
+  border-radius: 4px;
+  background: var(--text);
+}
+
+.share-value {
+  min-width: 3.4em;
+  padding: 0 8px 0 10px;
+  color: var(--text-2);
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The same figures, as a ruled table. */
+.share-table {
+  max-width: 820px;
+  margin-top: 10px;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--text);
+  border-bottom: 1.5px solid var(--text);
+  font-size: 12.5px;
+}
+
+.share-table th {
+  padding: 7px 12px 7px 4px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.share-table td {
+  padding: 6px 12px 6px 4px;
+  border-top: 1px solid var(--border);
+}
+
+.share-table .num {
+  text-align: right;
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.share-table th.num {
+  font: 600 11px var(--font);
+}
+
+.share-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The points behind the shares: a ruled list, each with its weight as three pips. */
+.share-points {
+  margin-top: 12px;
+}
+
+.share-points summary {
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.share-points summary:hover {
+  color: var(--text);
+}
+
+.share-points ol {
+  max-width: 82ch;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-points li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+
+.share-points li:first-child {
+  border-top: none;
+}
+
+.weight-pips {
+  display: inline-flex;
+  gap: 3px;
+  padding-top: 6px;
+}
+
+.weight-pips span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.weight-pips span.on {
+  background: var(--text);
+}
+
+.share-point-text {
+  font: 14.5px/1.5 var(--display);
+}
+
+.share-point-who {
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.share-point-who .share-who {
+  gap: 4px;
+  vertical-align: top;
+}
+
+.share-point-note {
+  color: var(--text-3);
+}
+
+.share-point-note::before {
+  content: '\00a0\00b7\00a0';
+}
+
 /* ------------------------------------------------------------------ matrix */
 
 .matrix-toolbar {
@@ -3657,7 +3964,7 @@ table.matrix {
 }
 
 /* Pane and administrator headers keep the name, and the state as its icon alone. */
-.app.minimal .pane-head:not(:hover):not(:has(:focus-visible, select:focus)) > :is(.panelist-tag, .timer, .view-toggle, .icon-btn:not(.pane-collapse)),
+.app.minimal .pane-head:not(:hover):not(:has(:focus-visible, select:focus)) > :is(.panelist-tag, .pane-tag, .timer, .view-toggle, .icon-btn:not(.pane-collapse)),
 .app.minimal .admin-head:not(:hover):not(:has(:focus-visible, select:focus)) > :is(.timer, .rerun, .btn, .icon-btn) {
   display: none;
 }
@@ -3669,7 +3976,7 @@ table.matrix {
   font-size: 0;
 }
 
-.app.minimal :is(.pane-head, .admin-head) > :is(.panelist-tag, .timer, .view-toggle, .rerun, .btn, .icon-btn:not(.pane-collapse)),
+.app.minimal :is(.pane-head, .admin-head) > :is(.panelist-tag, .pane-tag, .timer, .view-toggle, .rerun, .btn, .icon-btn:not(.pane-collapse)),
 .app.minimal .toolbar-actions > :not(.minimal-toggle) {
   animation: step-in 0.15s ease;
 }
@@ -3682,11 +3989,13 @@ table.matrix {
 
 /* Buttons beside a section's title fade out but keep their place, so nothing moves. */
 .app.minimal .section-head > .btn,
-.app.minimal .matrix-toolbar > :not(.legend):not(.spacer) {
+.app.minimal .matrix-toolbar > :not(.legend):not(.spacer),
+.app.minimal .shares-head > .check-inline {
   transition: opacity 0.15s;
 }
 
 .app.minimal .section-head:not(:hover):not(:has(:focus-visible, select:focus)) > .btn,
+.app.minimal .shares:not(:hover):not(:has(:focus-visible)) .shares-head > .check-inline,
 .app.minimal :is(.matrix-wrap, .est-wrap):not(:hover):not(:has(:focus-visible, select:focus)) .matrix-toolbar > :not(.legend):not(.spacer) {
   opacity: 0;
   pointer-events: none;

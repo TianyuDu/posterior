@@ -15,18 +15,33 @@ import {
   Globe,
   Hand,
   LoaderCircle,
+  MessagesSquare,
   Paperclip,
   SquareTerminal,
   Users,
   X,
   Zap
 } from 'lucide-react'
-import { roundsOf, roundView, runStatus, seatDetail, seatOf, type AgentInfo, type FollowUp, type Run, type Settings } from '../../../shared/types'
+import {
+  roundsOf,
+  roundView,
+  runStatus,
+  seatDetail,
+  seatOf,
+  stagesOf,
+  stageView,
+  type AgentInfo,
+  type FollowUp,
+  type Run,
+  type Settings
+} from '../../../shared/types'
 import { answersText } from '../../../shared/answers'
+import { changedAnswer, discussionEndNote } from '../../../shared/discussion'
 import { totalUsage } from '../../../shared/usage'
 import { AGENT_META, api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
+import { DiscussChip } from './DiscussChip'
 import { LowEffortChip } from './LowEffortChip'
 import { usageDetails, usageLabel } from './Usage'
 
@@ -37,6 +52,20 @@ interface Props {
   onSettingsChange(next: Settings): void
   /** A follow-up was asked: the run as it now stands. */
   onAsked(run: Run): void
+}
+
+/** The rounds of discussion a question was given, for its meta chip; null: none. */
+function DiscussionMeta({ discuss }: { discuss?: number }) {
+  if (!discuss) return null
+  return (
+    <span
+      className="meta-chip"
+      title={`Once they had answered on their own, the panelists read each other's answers, anonymously, and answered again, for up to ${discuss} round${discuss === 1 ? '' : 's'}, before the administrator summed up. A discussion ends early once a round of it changes no one's answer.`}
+    >
+      <MessagesSquare size={12} />
+      Discussion · up to {discuss} round{discuss === 1 ? '' : 's'}
+    </span>
+  )
 }
 
 /** "medium" or "long" for a question that would be too large as a headline. */
@@ -55,18 +84,23 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
   useEffect(() => setHeadError(null), [run.id])
 
   // A model in some round ran at its lowest effort: low effort was on.
-  const developerMode = roundsOf(run).some((r) => Object.values(r.agents).some((a) => a?.developerMode) || !!r.admin?.developerMode)
+  const developerMode = roundsOf(run).some(
+    (r) => stagesOf(r).some((stage) => Object.values(stage.agents).some((a) => a?.developerMode)) || !!r.admin?.developerMode
+  )
   const attached = run.files ?? []
   const showAttached = () => {
     setHeadError(null)
     api.revealAttachments(run.id).catch((err) => setHeadError(errorMessage(err)))
   }
 
-  // Agents that wait for you, in whichever round.
+  // Agents that wait for you, in whichever round and round of discussion.
   const waiting = views.flatMap((view, round) => [
-    ...view.panel
-      .filter((id) => view.agents[id]?.terminal?.alive && view.agents[id]?.attention)
-      .map((id) => ({ key: paneId(id, round), name: seatInfo(view, id).full, what: view.agents[id]!.attention! })),
+    ...stagesOf(view).flatMap((_, turn) => {
+      const stage = stageView(view, turn)
+      return stage.panel
+        .filter((id) => stage.agents[id]?.terminal?.alive && stage.agents[id]?.attention)
+        .map((id) => ({ key: paneId(id, round, turn), name: seatInfo(stage, id).full, what: stage.agents[id]!.attention! }))
+    }),
     ...(view.admin?.terminal?.alive && view.admin.attention
       ? [{ key: adminId(round), name: 'The administrator', what: view.admin.attention }]
       : [])
@@ -121,6 +155,7 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
               Detailed reports
             </span>
           )}
+          <DiscussionMeta discuss={run.discuss} />
           {developerMode && (
             <span
               className="meta-chip low-effort-meta"
@@ -178,20 +213,70 @@ interface RoundProps {
   now: number
 }
 
-/** One round: a follow-up's question, then the panes of the seats asked, then the administrator's report. */
+/**
+ * One round: a follow-up's question, then the panes of the seats asked, then each round of their
+ * discussion, if they had one, then the administrator's report.
+ */
 function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
   const live = runStatus(run) === 'running'
+  const stages = stagesOf(run)
+  const held = stages.length - 1
+  const terminalMode = run.mode === 'terminal'
+  // Terminals still open in this round: the last stage's and the administrator's (a new round of
+  // discussion closes the stage before it).
+  const openTerminals = terminalMode
+    ? [...stages.flatMap((stage) => stage.panel.map((id) => stage.agents[id])), run.admin].filter((a) => a?.terminal?.alive).length
+    : 0
+  return (
+    <>
+      {followUp && <FollowUpHead run={run} round={round} followUp={followUp} />}
+      {stages.map((_, turn) => (
+        <StageSection
+          key={turn}
+          run={stageView(run, turn)}
+          round={round}
+          turn={turn}
+          rounds={Math.max(held, run.discuss ?? 0)}
+          over={turn < held || !live}
+          live={live}
+          openTerminals={turn === held ? openTerminals : 0}
+          now={now}
+        />
+      ))}
+      {run.discussionEnd && <p className="discussion-end">{discussionEndNote(run.discussionEnd, held)}</p>}
+      <AdminPanel run={run} round={round} agents={agents} now={now} />
+    </>
+  )
+}
+
+interface StageProps {
+  /** The run as this stage sees it (roundView, then stageView): its seats and their answers. */
+  run: Run
+  round: number
+  /** 0: the round's opening answers; t: its t-th round of discussion. */
+  turn: number
+  /** Rounds of discussion asked for, or held if more. */
+  rounds: number
+  /** The stage has finished: a later one has started, or the whole round is over. */
+  over: boolean
+  /** The round is still at work. */
+  live: boolean
+  /** Terminals still open in the round, for its Close button; 0 shows none. */
+  openTerminals: number
+  now: number
+}
+
+/** One stage of a round: the opening answers ("Panel"), or one round of the discussion, with a pane per seat. */
+function StageSection({ run, round, turn, rounds, over, live, openTerminals, now }: StageProps) {
   const terminalMode = run.mode === 'terminal'
   const labelOf = new Map<string, string>()
   for (const [label, seatId] of Object.entries(run.labels)) labelOf.set(seatId, label)
-  const openTerminals = terminalMode
-    ? [...run.panel.map((id) => run.agents[id]), run.admin].filter((a) => a?.terminal?.alive).length
-    : 0
 
   // In terminals a pane starts folded to its header, while its agent works too: a terminal is large,
   // and the header says how the agent is doing. One that failed stays open, to show why. In the
-  // background a pane folds away once the round has finished, so the summary comes first. A pane
-  // you opened or closed yourself stays that way, and one that waits for you is always open.
+  // background a pane folds away once its stage has finished (the round, or the round of discussion,
+  // with a later one under way), so what comes next is in view. A pane you opened or closed yourself
+  // stays that way, and one that waits for you is always open.
   const [manual, setManual] = useState<Record<string, boolean>>({})
   const [reportsError, setReportsError] = useState<string | null>(null)
   // Every answer under its model's name, as one text to copy and paste elsewhere.
@@ -223,26 +308,42 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
   const waitsForYou = (seatId: string) => !!run.agents[seatId]?.terminal?.alive && !!run.agents[seatId]?.attention
   const foldedAtFirst = (seatId: string) => {
     const status = run.agents[seatId]?.status
-    return terminalMode ? status !== 'error' : !live && status === 'done'
+    return terminalMode ? status !== 'error' : over && status === 'done'
   }
   const isCollapsed = (seatId: string) => !waitsForYou(seatId) && (manual[seatId] ?? foldedAtFirst(seatId))
   const allCollapsed = run.panel.every(isCollapsed)
   const setAll = (collapsed: boolean) => setManual(Object.fromEntries(run.panel.map((id) => [id, collapsed])))
 
   const answered = run.panel.filter((id) => run.agents[id]?.status === 'done').length
+  // In a round of discussion: how many say their answer changed.
+  const changed =
+    turn > 0 ? run.panel.filter((id) => run.agents[id]?.status === 'done' && changedAnswer(run.agents[id]!.text) === true).length : 0
   // Whether a panelist has yet to answer (the administrator may still be working after the last one).
   const toCome = run.panel.some((id) => ['queued', 'running'].includes(run.agents[id]?.status ?? ''))
-  // What the round's agents used together. The administrator's tokens are on its own header.
+  // What the stage's agents used together. The administrator's tokens are on its own header.
   const panelUsage = totalUsage(...run.panel.map((id) => run.agents[id]?.usage))
+  const what = turn > 0 ? 'replies' : 'answers'
 
   return (
     <>
-      {followUp && <FollowUpHead run={run} round={round} followUp={followUp} />}
-
-      <div className="section-head">
-        <h2>Panel</h2>
+      <div className={`section-head ${turn > 0 ? 'discussion-head' : ''}`} id={turn > 0 ? `discussion-${round}-${turn}` : undefined}>
+        {turn === 0 ? (
+          <h2>Panel</h2>
+        ) : (
+          <h2
+            title={
+              turn === 1
+                ? "Each panelist read the others' answers, anonymously, replied to them and answered the question again"
+                : `Each panelist read the others' replies in round ${turn - 1}, then replied again`
+            }
+          >
+            <MessagesSquare size={13} />
+            Discussion · round {turn} of {rounds}
+          </h2>
+        )}
         <span className="section-note">
-          {answered} of {run.panel.length} answered
+          {answered} of {run.panel.length} {turn > 0 ? 'replied' : 'answered'}
+          {turn > 0 && answered > 0 && ` · ${changed} changed ${changed === 1 ? 'its' : 'their'} answer`}
           {panelUsage && (
             <span className="usage-total" title={usageDetails(panelUsage, null)}>
               {usageLabel(panelUsage)}
@@ -254,11 +355,11 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
           <button
             className="btn ghost small"
             aria-expanded={showAnswers}
-            title="Every answer as one text to copy and paste: each under its model's name, word for word"
+            title={`Every ${turn > 0 ? 'reply' : 'answer'} as one text to copy and paste: each under its model's name, word for word`}
             onClick={() => setShowAnswers((v) => !v)}
           >
             <Copy size={13} />
-            Copy answers
+            Copy {what}
           </button>
         )}
         {savedReports > 0 && (
@@ -295,8 +396,8 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
         <div className="answers-copy">
           <div className="answers-copy-head">
             <span className="section-note">
-              {answered === 1 ? 'The answer' : answered === 2 ? 'Both answers' : `All ${answered} answers`}, word for word, under {answered === 1 ? "its model's name" : "each model's name"}.
-              {live && toCome && ' Answers still to come are added as they arrive.'}
+              {answered === 1 ? `The ${what.slice(0, -1)}` : answered === 2 ? `Both ${what}` : `All ${answered} ${what}`}, word for word, under{' '}
+              {answered === 1 ? "its model's name" : "each model's name"}.{live && toCome && ` ${turn > 0 ? 'Replies' : 'Answers'} still to come are added as they arrive.`}
             </span>
             <span className="spacer" />
             <button className="btn small" onClick={() => void copyAnswers()}>
@@ -324,6 +425,7 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
             key={seatId}
             run={run}
             round={round}
+            turn={turn}
             seatId={seatId}
             label={labelOf.get(seatId)}
             now={now}
@@ -332,8 +434,6 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
           />
         ))}
       </div>
-
-      <AdminPanel run={run} round={round} agents={agents} now={now} />
     </>
   )
 }
@@ -373,6 +473,7 @@ function FollowUpHead({ run, round, followUp }: { run: Run; round: number; follo
           <Users size={12} />
           {asked}
         </span>
+        <DiscussionMeta discuss={followUp.discuss} />
         <span className="meta-chip">{timeAgo(followUp.askedAt, Date.now())}</span>
       </div>
     </header>
@@ -417,7 +518,12 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
     setBusy(true)
     setError(null)
     try {
-      const updated = await api.askFollowUp(run.id, { question: question.trim(), seats: asking, hearing: hearAll ? 'all' : 'own' })
+      const updated = await api.askFollowUp(run.id, {
+        question: question.trim(),
+        seats: asking,
+        hearing: hearAll ? 'all' : 'own',
+        discuss: settings.discussRounds
+      })
       setQuestion('')
       onAsked(updated)
     } catch (err) {
@@ -439,7 +545,9 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
     <section className="followup">
       <div className="section-head">
         <h2>Ask a follow-up</h2>
-        <span className="section-note">The panelists you pick answer it, then the administrator sums up again.</span>
+        <span className="section-note">
+          The panelists you pick answer it{settings.discussRounds > 0 ? ' and discuss their answers' : ''}, then the administrator sums up again.
+        </span>
       </div>
       <div className="composer-card">
         <textarea
@@ -495,6 +603,7 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
             {hearAll ? <Ear size={14} /> : <EarOff size={14} />}
             {hearAll ? 'Panelists hear each other' : 'Each hears only itself'}
           </button>
+          <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
           <LowEffortChip settings={settings} onSettingsChange={onSettingsChange} />
           <span className="followup-chair" title="The administrator of the last round chairs the follow-up: it reads the new answers without knowing which model wrote which, and sums them up">
             <ClipboardList size={13} />

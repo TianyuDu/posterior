@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { roundsOf, runStatus, seatOf, type Run, type RunSummary, type Settings } from '../shared/types'
+import { roundsOf, runStatus, seatOf, stagesOf, type Run, type RunSummary, type Settings } from '../shared/types'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
 
@@ -94,7 +94,7 @@ export class Store {
 export function settleInterrupted(run: Run): Run {
   const interrupted = (status: string) => status === 'running' || status === 'queued'
   for (const round of roundsOf(run)) {
-    for (const agent of Object.values(round.agents)) {
+    for (const agent of stagesOf(round).flatMap((stage) => Object.values(stage.agents))) {
       if (agent && interrupted(agent.status)) {
         agent.status = 'stopped'
         agent.error = agent.error ?? 'Interrupted: the app was closed while this agent was running.'

@@ -1,5 +1,5 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
-import type { AdminReport, ConsensusRating, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
+import type { AdminReport, ConsensusPoint, ConsensusRating, DiscussionEnd, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
 
 /**
  * The question each panelist receives. Only the format is fixed, never the content.
@@ -72,22 +72,9 @@ export interface HeardRound {
   answers: { label: string; own: boolean; text: string | null }[]
 }
 
-/**
- * A follow-up question, as one panelist receives it: the earlier rounds it may hear, then the
- * question. The question comes first as well, so the CLIs' session files, which the app tells
- * apart by the start of the first message (transcripts.ts), differ from round to round.
- */
-export function followUpPrompt(
-  question: string,
-  hearing: Hearing,
-  label: string,
-  earlier: HeardRound[],
-  options: { research: boolean; askForRanking: boolean; inFolder?: boolean; files?: string[] }
-): string {
+/** The earlier rounds, as one panelist may hear them: with every panelist's answers, or with its own only. */
+function earlierRounds(earlier: HeardRound[], hearing: Hearing): string {
   const all = hearing === 'all'
-  const intro = all
-    ? `This is a follow-up. You are Panelist ${label}, one of several experts on a panel; the panelists are known by letters only. Below are the questions the panel has been asked so far, with every panelist's answers, yours included. Weigh what the others said: say where you agree or disagree and why, and change your view where their arguments convince you, but answer in your own right.`
-    : `This is a follow-up. You are one of several experts on a panel. Below are the questions the panel has been asked so far, with your own answers to them. The other experts' answers are not shown to you.`
   const rounds = earlier.map((round, i) => {
     const parts = [`<question>\n${round.question.trim()}\n</question>`]
     if (all) {
@@ -105,14 +92,31 @@ export function followUpPrompt(
     }
     return `<round number="${i + 1}">\n${parts.join('\n')}\n</round>`
   })
+  return `<earlier-rounds>\n${rounds.join('\n')}\n</earlier-rounds>`
+}
+
+/**
+ * A follow-up question, as one panelist receives it: the earlier rounds it may hear, then the
+ * question. The question comes first as well, so the CLIs' session files, which the app tells
+ * apart by the start of the first message (transcripts.ts), differ from round to round.
+ */
+export function followUpPrompt(
+  question: string,
+  hearing: Hearing,
+  label: string,
+  earlier: HeardRound[],
+  options: { research: boolean; askForRanking: boolean; inFolder?: boolean; files?: string[] }
+): string {
+  const all = hearing === 'all'
+  const intro = all
+    ? `This is a follow-up. You are Panelist ${label}, one of several experts on a panel; the panelists are known by letters only. Below are the questions the panel has been asked so far, with every panelist's answers, yours included. Weigh what the others said: say where you agree or disagree and why, and change your view where their arguments convince you, but answer in your own right.`
+    : `This is a follow-up. You are one of several experts on a panel. Below are the questions the panel has been asked so far, with your own answers to them. The other experts' answers are not shown to you.`
   const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [])
   return `Follow-up question: ${question.trim()}
 
 ${intro}
 
-<earlier-rounds>
-${rounds.join('\n')}
-</earlier-rounds>
+${earlierRounds(earlier, hearing)}
 
 Now answer the follow-up question:
 
@@ -120,6 +124,82 @@ ${question.trim()}
 
 ---
 ${guidance.join('\n')}`
+}
+
+/** A panelist's latest answer, as the others read it in a round of discussion. `own`: the reader's own. */
+export interface DiscussionAnswer {
+  label: string
+  own: boolean
+  text: string
+}
+
+/**
+ * One round of a panel's discussion, as one panelist receives it: every panelist's latest answer, its
+ * own included, to reply to, then its answer to give again. For a follow-up, the earlier rounds come
+ * too, as the follow-up's hearing says. The prompt opens with the round and the panelist's letter, so
+ * the CLIs' session files, which the app tells apart by the start of the first message
+ * (transcripts.ts), differ from seat to seat and from round to round. The reply ends with a line
+ * saying whether the answer changed, which the app reads (src/shared/discussion.ts) to end a
+ * discussion that has settled.
+ */
+export function discussionPrompt(
+  question: string,
+  label: string,
+  turn: number,
+  rounds: number,
+  answers: DiscussionAnswer[],
+  options: { research: boolean; askForRanking: boolean; inFolder?: boolean; files?: string[]; earlier?: HeardRound[]; hearing?: Hearing }
+): string {
+  const earlier = options.earlier ?? []
+  const before =
+    turn === 1
+      ? 'Each panelist first answered the question on its own, without seeing the others.'
+      : `The panel has discussed the question for ${turn - 1} round${turn === 2 ? '' : 's'} already, and these answers are where each panelist stands now.`
+  const meeting =
+    earlier.length === 0
+      ? ''
+      : `The panel was asked other questions before this one. Here they are, with ${options.hearing === 'all' ? "every panelist's final answers" : 'your own final answers'} to them:
+
+${earlierRounds(earlier, options.hearing ?? 'own')}
+
+`
+  const blocks = answers
+    .map((answer) => `<answer from="Panelist ${answer.label}${answer.own ? ', you' : ''}">\n${answer.text.trim()}\n</answer>`)
+    .join('\n')
+  // The letter to name in the example: another panelist's, not the reader's own.
+  const example = answers.find((answer) => !answer.own)?.label ?? (label === 'A' ? 'B' : 'A')
+  const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [])
+  return `Panel discussion, round ${turn} of ${rounds}. You are Panelist ${label}. The question: ${question.trim()}
+
+You are one of ${answers.length} experts on a panel answering this question; the panelists are known by letters only. ${before} Below is every panelist's latest answer, yours included.
+
+Discuss them as a member of a panel of experts would:
+- Say where you agree and where you disagree with the others, and why. Refer to them by letter, as "Panelist ${example}".
+- Check their reasoning and your own for errors, gaps and claims without support.
+- Change your view where another panelist's argument convinces you, and say whose argument it was. Keep your view where you have good reason to, and give the reason. Do not agree only to agree, nor hold on only to be consistent.
+
+${meeting}<question>
+${question.trim()}
+</question>
+
+<answers>
+${blocks}
+</answers>
+
+Reply in two parts. Under the heading "## Discussion", give your response to the other panelists. Under the heading "## Revised answer", answer the question again in full, whether or not your answer changed, so that it can be read on its own without the rest of this discussion; keep the form and length of your answer above. End your reply with one line on its own: "Changed my answer: yes" if your answer changed in substance in this round, or "Changed my answer: no" if it did not.
+
+---
+${guidance.join('\n')}`
+}
+
+/** A discussion, as the administrator is given it: each round's replies by label, and how it ended. */
+export interface DiscussionHeld {
+  /** Each round held, in order: the replies given in it. */
+  turns: { label: string; text: string }[][]
+  /** Rounds asked for. */
+  rounds: number
+  /** Why it stopped early, if it did. */
+  end?: DiscussionEnd
 }
 
 /**
@@ -131,21 +211,49 @@ export interface MeetingSoFar {
   hearing: Hearing
 }
 
-export function adminPrompt(question: string, answers: { label: string; text: string }[], meeting?: MeetingSoFar): string {
+/** Why a discussion stopped early, as the administrator is told it. '' when it ran every round asked for. */
+function discussionEndSentence(discussion: DiscussionHeld): string {
+  const held = discussion.turns.length
+  if (discussion.end === 'settled') return ` It ended after round ${held} of the ${discussion.rounds} planned, because no panelist changed its answer in that round.`
+  if (discussion.end === 'summarized') return ` It was cut short in round ${held}, when the user asked for your summary; a panelist with no reply in that round was stopped before replying.`
+  if (discussion.end === 'too-few') return ` It stopped after round ${held}, with fewer than two panelists left to discuss.`
+  return ''
+}
+
+/**
+ * What the administrator is asked to do with a round's answers: the panelists' answers under their
+ * anonymous labels and, after a discussion, each round of it. For a follow-up, it chairs the meeting:
+ * `meeting` holds the earlier questions and its own summaries of them.
+ */
+export function adminPrompt(
+  question: string,
+  answers: { label: string; text: string }[],
+  meeting?: MeetingSoFar,
+  discussion?: DiscussionHeld
+): string {
   const labels = answers.map((a) => a.label)
   const labelList = labels.map((l) => `"${l}"`).join(', ')
   const blocks = answers.map((a) => `### Panelist ${a.label}\n\n${a.text.trim()}`).join('\n\n')
+  // A discussion was held when at least one round of it was: the final answers are then its last replies.
+  const discussed = !!discussion && discussion.turns.length > 0
+  const final = discussed ? ' final' : ''
   // The same scale the window shows (src/shared/consensus.ts).
   const scale = CONSENSUS_LEVELS.map(
     (level) => `    - ${level.min} to ${level.max}, ${level.label.toLowerCase()}: ${level.meaning}.`
   ).join('\n')
+  const held = discussion?.turns.length ?? 0
+  const talk = discussed
+    ? ` Then the panel discussed the answers for ${held} round${held === 1 ? '' : 's'}: in each round, every panelist read the others' latest answers, replied to them and answered the question again.${discussionEndSentence(discussion!)}`
+    : ''
   const role = meeting
     ? `You are the ADMINISTRATOR of a panel of AI models, and you chair its meeting. The panel has answered the earlier questions below, and you summed up each of those rounds. It has now been asked a follow-up. ${
         meeting.hearing === 'all'
           ? "Before answering it, each panelist read every panelist's earlier answers, so their answers to it are not independent of each other."
-          : 'Each panelist answered it on its own, having seen only its own earlier answers and none of the others.'
-      } Your job is to collect and organise their answers to the follow-up faithfully. You are not a panelist: never put your own ideas into the factors.`
-    : 'You are the ADMINISTRATOR of a panel of independent AI models. Each panelist answered the same question on its own, without seeing the others. Your job is to collect and organise their feedback faithfully. You are not a panelist: never put your own ideas into the factors.'
+          : `Each panelist ${discussed ? 'first answered' : 'answered'} it on its own, having seen only its own earlier answers and none of the others.`
+      }${talk} Your job is to collect and organise ${discussed ? 'the outcome faithfully: the final answers to the follow-up, and how the discussion got there' : 'their answers to the follow-up faithfully'}. You are not a panelist: never put your own ideas into the factors.`
+    : discussed
+      ? `You are the ADMINISTRATOR of a panel of AI models. Each panelist first answered the same question on its own, without seeing the others.${talk} Your job is to collect and organise the outcome faithfully: each panelist's final answer, and how the discussion got there. You are not a panelist: never put your own ideas into the factors.`
+      : 'You are the ADMINISTRATOR of a panel of independent AI models. Each panelist answered the same question on its own, without seeing the others. Your job is to collect and organise their feedback faithfully. You are not a panelist: never put your own ideas into the factors.'
   const history = meeting
     ? `## The meeting so far
 
@@ -158,21 +266,51 @@ ${meeting.earlier
 
 `
     : ''
+  const talks = discussed
+    ? discussion!.turns
+        .map((replies, i) => {
+          const missing = labels.filter((label) => !replies.some((reply) => reply.label === label))
+          const what =
+            i === 0
+              ? `Each panelist read the others' opening answers, replied to them under "Discussion" and answered the question again under "Revised answer".`
+              : `Each panelist read the others' replies in round ${i}, then replied again in the same way.`
+          const parts = [
+            `## Discussion, round ${i + 1}`,
+            what,
+            ...replies.map((reply) => `### Panelist ${reply.label}\n\n${reply.text.trim()}`),
+            ...(missing.length ? [`(${missing.map((label) => `Panelist ${label}`).join(', ')} gave no reply in this round.)`] : [])
+          ]
+          return parts.join('\n\n')
+        })
+        .join('\n\n')
+    : ''
+  const answersSection = discussed
+    ? `## Opening answers${meeting ? ' to the follow-up' : ''} (identities hidden)
+
+Each panelist answered on its own, without seeing the others' answers.
+
+${blocks}
+
+${talks}
+
+Each panelist's final answer is the revised answer in its last reply, or its opening answer if it gave no reply.`
+    : `## Panelist answers${meeting ? ' to the follow-up' : ''} (identities hidden)
+
+${blocks}`
+  const pointFields = discussed ? '{"point", "weight", "raised_by", "round", "held_by"}' : '{"point", "weight", "raised_by"}'
   return `${role}
 
 ${history}## ${meeting ? 'Follow-up question (this round)' : 'Question'}
 
 ${question.trim()}
 
-## Panelist answers${meeting ? ' to the follow-up' : ''} (identities hidden)
-
-${blocks}
+${answersSection}
 
 ## What to produce
 
 Return one JSON object with these fields:
 
-- "factors": the distinct factors, considerations, options or recommendations the panelists raised, at the level of detail the panelists themselves ranked them.
+- "factors": the distinct factors, considerations, options or recommendations ${discussed ? "in the panelists' final answers" : 'the panelists raised'}, at the level of detail the panelists themselves ranked them.
   - Make one row per item a panelist listed or clearly emphasised. Fold sub-points, examples and "how to check it" advice into that item's description and notes; do not turn them into rows of their own.
   - Merge items from different panelists that mean the same thing even when worded differently (for example "advisor fit" and "relationship with your PI"). Keep items that differ in substance separate.
   - Within one panelist, ranks should normally be distinct. Give two factors the same rank from the same panelist only when that panelist explicitly combined them into one item that other panelists treat separately.
@@ -181,31 +319,46 @@ Return one JSON object with these fields:
   - "name": a short label of 2 to 6 words. "description": one sentence.
   - "positions": exactly one entry for each panelist (${labelList}), each with:
     - "panelist": the label.
-    - "rank": where that panelist placed this factor, 1 = most important. Use the panelist's own numbering if it gave one; otherwise infer it from order and emphasis. Use null if the panelist did not mention the factor at all. Ranks follow each panelist's own list, so two panelists can both rank different factors 1.
-    - "note": at most 25 words paraphrasing what that panelist said about it, or "" when rank is null.
+    - "rank": where that panelist placed this factor${discussed ? ' in its final answer' : ''}, 1 = most important. Use the panelist's own numbering if it gave one; otherwise infer it from order and emphasis. Use null if the panelist did not mention the factor at all. Ranks follow each panelist's own list, so two panelists can both rank different factors 1.
+    - "note": at most 25 words paraphrasing what that panelist said about it${discussed ? ' in its final answer, saying so if the discussion changed its view of it' : ''}, or "" when rank is null.
   - Order factors by how many panelists mention them (most first), then by average rank.
 - "estimates": the numbers the question asks for, if it asks for any (speeds, times, costs, sizes, probabilities). Use [] if it asks for none or no panelist gave a number.
   - Make one entry per quantity that at least one panelist estimated, for example "Training speed on a V100S". Merge the same quantity across panelists; keep different quantities separate (for example two software backends on the same machine). Skip quantities fixed by definition, such as a baseline every panelist set to 1.
   - "name": 2 to 8 words. "unit": the unit every value of this quantity is in, such as "× RTX 3090 speed", "hours" or "USD". Give quantities that should be compared on one axis the same unit text.
   - "positions": exactly one entry for each panelist (${labelList}), each with:
     - "panelist": the label.
-    - "low", "likely", "high": that panelist's lowest plausible, most likely and highest plausible value, as plain numbers in the unit above.
+    - "low", "likely", "high": that panelist's lowest plausible, most likely and highest plausible value${discussed ? ' in its final answer' : ''}, as plain numbers in the unit above.
       - Copy the panelist's own numbers. Convert them only between units (minutes to hours) or with arithmetic on numbers that panelist gave (its two speeds into a ratio). Never bring in figures of your own.
       - A single number goes in "likely", with "low" and "high" null. A range without a most likely value leaves "likely" null. Use null for all three when the panelist gave no number for this quantity.
       - If a panelist gave one estimate for something other panelists split into several quantities, use it for each of them and say so in the note.
     - "note": at most 25 words: the assumptions the number rests on (batch size, sequence length, precision and so on), or why the panelist gave no number, if it said why. Use "" when the panelist did not address this quantity.
-- "summary_markdown": a 150 to 400 word synthesis in Markdown that answers the ${meeting ? 'follow-up ' : ''}question from the panel's combined view. Lead with the points of consensus, then points only some panelists raised, then where they disagree. For numbers, give the spread of the panelists' estimates rather than a single value.${meeting ? " Where a panelist's view has moved since the earlier rounds, say how." : ''} Refer to panelists as "Panelist A" and so on.
-- "disagreements": places where panelists contradict each other, rank the same factor very differently, or give numbers that differ because they assumed different setups, as {"topic", "detail"}. Use [] if none.
+- "summary_markdown": a 150 to 400 word synthesis in Markdown that answers the ${meeting ? 'follow-up ' : ''}question from the panel's combined view${discussed ? ' at the end of the discussion' : ''}. Lead with the points of consensus, then points only some panelists raised, then where they ${discussed ? 'still ' : ''}disagree. For numbers, give the spread of the panelists' estimates rather than a single value.${meeting ? " Where a panelist's view has moved since the earlier rounds, say how." : ''}${discussed ? ' Say how the discussion moved the panel: which panelists changed their view, on what, and whose arguments moved them.' : ''} Refer to panelists as "Panelist A" and so on.
+- "disagreements": places where panelists${discussed ? "' final answers" : ''} contradict each other, rank the same factor very differently, or give numbers that differ because they assumed different setups, as {"topic", "detail"}. Use [] if none.
 - "unique_insights": notable points only one panelist raised, as {"panelist", "point"}. Use [] if none.
 - "admin_additions": important points that NO panelist raised, from your own knowledge, kept separate so the matrix stays faithful to the panel. Use [] if none.
-- "consensus": how far the panelists agree on the answer to the question, as {"reason", "score"}. Write this field last, once the rest is settled.
+- "points": the points your summary's answer rests on, as ${pointFields}: its bottom line first, then the main reasons, recommendations, numbers and caveats behind it. The app works out from these how much of the consensus comes from each panelist, so be exact about who raised what.
+  - Make one entry per distinct point your summary uses, usually between 3 and 12: points only one or some panelists made as well as those every panelist made, since who raised which is what tells the panelists apart. Leave out points the panel rejected, points still in dispute, and your own additions.
+  - "point": the point in one sentence.
+  - "weight": how much the answer rests on it: 3 for the bottom line and the main reasons for it, 2 for a supporting point, 1 for a minor point or caveat.
+  - "raised_by": the labels of the panelists ${
+    discussed
+      ? 'who brought the point to the panel: those whose opening answers made it, or, for a point that no opening answer made, those who made it in the round of discussion where it first came up. A panelist that made the point only after reading it from another did not raise it'
+      : 'whose answers make the point, in substance even if worded differently'
+  }.${
+    discussed
+      ? `
+  - "round": where the point first came up: 0 for the opening answers, 1 for the first round of discussion, and so on.
+  - "held_by": the labels of the panelists whose final answers make the point, whoever raised it.`
+      : ''
+  }
+- "consensus": how far the panelists agree on the answer to the question${discussed ? ' in their final answers' : ''}, as {"reason", "score"}. Write this field last, once the rest is settled.
   - "reason": one sentence of at most 30 words on what the score rests on: the main thing the panelists agree on and the main thing they differ on, the weightier of the two first. Refer to panelists as "Panelist A" and so on.
   - "score": a whole number from 0 to 100 on this scale, where "they" are the panelists:
 ${scale}
   - Weigh the bottom line most: the answer a reader would take away from each panelist. When no answer has a majority behind it (an even split, or every panelist with a different answer), the score is below 20, whatever side points they share. One panelist who departs from the rest does not make a split. Then weigh the main points and their order, then any numbers. Ranges that overlap agree; numbers far apart do not.
   - Find the band whose description fits the answers before you choose the number. When two bands each fit in part, take the lower one.
   - Differences in wording, length and format do not count. A point only one panelist raised counts only as far as it changes the answer.
-  - Rate the panelists' answers as they stand: not your own view of the question, and not whether the answers are right.
+  - Rate the panelists'${final} answers as they stand: not your own view of the question, and not whether the answers are right.
   - Use null for "score" when only one panelist answered, and say so in "reason".
 
 Do not use any tools. Output only the JSON object.`
@@ -214,10 +367,15 @@ Do not use any tools. Output only the JSON object.`
 const str = { type: 'string' } as const
 const numberOrNull = { type: ['number', 'null'] } as const
 
-export const ADMIN_SCHEMA = {
+/**
+ * The JSON the administrator returns, for the CLIs that can hold it to a schema. After a discussion,
+ * each point also says where it first came up and who holds it in the end.
+ */
+export function adminSchema(discussed = false) {
+  return {
   type: 'object',
   additionalProperties: false,
-  required: ['summary_markdown', 'factors', 'estimates', 'disagreements', 'unique_insights', 'admin_additions', 'consensus'],
+  required: ['summary_markdown', 'factors', 'estimates', 'disagreements', 'unique_insights', 'admin_additions', 'points', 'consensus'],
   properties: {
     summary_markdown: str,
     factors: {
@@ -291,6 +449,20 @@ export const ADMIN_SCHEMA = {
       }
     },
     admin_additions: { type: 'array', items: str },
+    points: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: discussed ? ['point', 'weight', 'raised_by', 'round', 'held_by'] : ['point', 'weight', 'raised_by'],
+        properties: {
+          point: str,
+          weight: { type: 'integer' },
+          raised_by: { type: 'array', items: str },
+          ...(discussed ? { round: { type: 'integer' }, held_by: { type: 'array', items: str } } : {})
+        }
+      }
+    },
     // Last, and the reason before the score: the rating follows from what was just written.
     consensus: {
       type: 'object',
@@ -302,7 +474,11 @@ export const ADMIN_SCHEMA = {
       }
     }
   }
+  }
 }
+
+/** The schema for a round without a discussion. */
+export const ADMIN_SCHEMA = adminSchema(false)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any
@@ -349,6 +525,40 @@ function normalizeEstimates(raw: unknown, panelists: string[]): EstimateQuantity
       }
     })
     .filter((e: EstimateQuantity) => e.positions.some((p) => p.low !== null || p.likely !== null || p.high !== null))
+}
+
+/** Panelist labels, each once and only those on the panel: from a list, or from text such as "A, B and C". */
+function labelsOf(value: unknown, panelists: string[]): string[] {
+  const given = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/,|;|&|\band\b/i) : []
+  const labels: string[] = []
+  for (const item of given) {
+    const label = cleanLabel(item)
+    if (panelists.includes(label) && !labels.includes(label)) labels.push(label)
+  }
+  return labels
+}
+
+/**
+ * The points the consensus rests on, each with a weight from 1 to 3 (2 when none is given) and the
+ * panelists who raised it, by the labels on the panel. After a discussion, where each first came up
+ * and who holds it in the end.
+ */
+function normalizePoints(raw: unknown, panelists: string[]): ConsensusPoint[] {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((p: Loose) => p && text(p.point))
+    .map((p: Loose) => {
+      const weight = numberOf(p.weight)
+      const point: ConsensusPoint = {
+        point: text(p.point),
+        weight: weight === null ? 2 : Math.min(3, Math.max(1, Math.round(weight))),
+        raised_by: labelsOf(p.raised_by, panelists)
+      }
+      if (p.round !== undefined || p.held_by !== undefined) {
+        point.round = Math.max(0, Math.round(numberOf(p.round) ?? 0))
+        point.held_by = labelsOf(p.held_by, panelists)
+      }
+      return point
+    })
 }
 
 /**
@@ -414,6 +624,7 @@ export function normalizeReport(raw: unknown, panelists: string[]): AdminReport 
       .filter((u: { point: string }) => u.point),
     admin_additions: (Array.isArray(data.admin_additions) ? data.admin_additions : [])
       .map((a: unknown) => text(a))
-      .filter(Boolean)
+      .filter(Boolean),
+    points: normalizePoints(data.points, panelists)
   }
 }
