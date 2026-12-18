@@ -489,3 +489,7 @@ The owner asked whether the panelists can discuss a hard question among themselv
 ## #120 Restart the owner's app with discussions and shares (done, 2026-12-17)
 
 The owner asked to restart their open copy so it shows the discussion and the share of the consensus from #119, along with the folded terminals (#116) and the matrix's key (#117), which their copy also predates. No agent was at work and no run had been saved for about 32 hours, so it was quit (its eight open terminals from the last follow-up closed with it; their answers are kept and the conversations can be reopened), `main` was built in the checkout and it was opened again on their own data.
+
+## #121 How to choose the number of rounds of discussion (done, 2026-12-17)
+
+The owner asked how to control how many rounds of discussion are allowed. Answered: the Discussion chip in the question box (and the same chip in the follow-up box) opens a menu of no discussion, 1, 2 or 3 rounds; the choice is remembered for the next question, the number is a ceiling (a round in which nobody changes their answer ends it, and Summarize now ends it at once), and a panel keeps the number it was asked with. No code change.
