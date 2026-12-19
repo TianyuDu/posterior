@@ -493,3 +493,7 @@ The owner asked to restart their open copy so it shows the discussion and the sh
 ## #121 How to choose the number of rounds of discussion (done, 2026-12-17)
 
 The owner asked how to control how many rounds of discussion are allowed. Answered: the Discussion chip in the question box (and the same chip in the follow-up box) opens a menu of no discussion, 1, 2 or 3 rounds; the choice is remembered for the next question, the number is a ceiling (a round in which nobody changes their answer ends it, and Summarize now ends it at once), and a panel keeps the number it was asked with. No code change.
+
+## #122 Whether the app has a remote-control feature (done, 2026-12-19)
+
+The owner asked whether Posterior has a remote-control feature. Answered: no; the app has no server of its own, so nothing on another device can reach it, and it is used only from its window on the Mac it runs on. The only handles from outside are for testing on that same Mac: the `--hidden`, `--user-data-dir` and `--update-feed` switches, and Electron's own `--remote-debugging-port` and `--inspect`, over which agents drive hidden test copies. No code change.
