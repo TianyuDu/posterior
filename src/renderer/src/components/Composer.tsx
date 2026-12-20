@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Paperclip, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
-import { AGENT_META, api, errorMessage, fileSize } from '../lib'
+import { AGENT_META, api, errorMessage, fileSize, givenEffort, givenEffortNote } from '../lib'
 import { DiscussChip } from './DiscussChip'
 import { EffortChip } from './EffortChip'
 import { Logo } from './Logo'
-import { SeatMenu, modelLabel } from './SeatMenu'
+import { SeatDetail, SeatMenu, modelLabel } from './SeatMenu'
 
 // The first asks for a ranking and for numbers, so its report has both the matrix and the estimates.
 // Then one that asks for a ranking only, and two that ask for numbers only.
@@ -215,7 +215,13 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
     }
   }
 
-  const detailOf = (seat: SeatSpec) => [modelLabel(agentInfo(seat.agent), seat.model), seat.effort].filter(Boolean).join(' · ')
+  // A card shows the seat's model and effort; while one effort is given to every model, the effort it
+  // will run at, with its own struck through (#129).
+  const lowGiven = settings.allEffort === 'low'
+  const detailOf = (seat: SeatSpec) => (
+    <SeatDetail model={modelLabel(agentInfo(seat.agent), seat.model)} own={seat.effort} given={givenEffort(agents, settings, seat)} low={lowGiven} />
+  )
+  const noteOf = (seat: SeatSpec, who?: string) => givenEffortNote(settings, seat, givenEffort(agents, settings, seat), who)
   const unavailableReason = (a: AgentInfo | undefined, id: AgentId) =>
     !a?.installed
       ? `${a?.name ?? id} isn't installed (no "${a?.bin ?? id}" command found)`
@@ -275,7 +281,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
               {seats.map((seat, i) => {
                 const info = agentInfo(seat.agent)
                 const ok = usable(info)
-                const detail = detailOf(seat)
+                const given = noteOf(seat)
                 return (
                   <div key={i} className="seat-wrap">
                     <button
@@ -283,7 +289,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                       style={{ '--agent': AGENT_META[seat.agent].color } as CSSProperties}
                       title={
                         ok
-                          ? `Choose the model and effort for this seat${info?.note ? `\n${info.note}` : ''}`
+                          ? `Choose the model and effort for this seat${given ? `\n${given}` : ''}${info?.note ? `\n${info.note}` : ''}`
                           : unavailableReason(info, seat.agent)
                       }
                       onClick={() => setOpenMenu(openMenu === i ? null : i)}
@@ -291,7 +297,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                       <span className="agent-dot" />
                       {info?.name ?? seat.agent}
                       {info && !info.verified && ok && <span className="beta">beta</span>}
-                      {detail && <span className="seat-detail">{detail}</span>}
+                      {detailOf(seat)}
                       <ChevronDown size={12} className="caret" />
                     </button>
                     <button className="seat-remove" title="Remove from the panel" onClick={() => removeSeat(i)}>
@@ -304,6 +310,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                         onChange={(next) => updateSeat(i, next)}
                         onClose={() => setOpenMenu(null)}
                         defaultModel={(id) => settings.agents[id].model}
+                        givenNote={given}
                         footer={
                           <>
                             <button
@@ -419,7 +426,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                 onClick={() => setOpenMenu(openMenu === 'admin' ? null : 'admin')}
                 title={
                   adminOk
-                    ? 'The administrator reads every answer without knowing which model wrote it, then writes the summary and the factor × model matrix. Click to choose who does it.'
+                    ? `The administrator reads every answer without knowing which model wrote it, then writes the summary and the factor × model matrix. Click to choose who does it.${noteOf(admin, 'the administrator') ? `\n${noteOf(admin, 'the administrator')}` : ''}`
                     : unavailableReason(adminInfo, admin.agent)
                 }
               >
@@ -427,7 +434,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                 <span className="admin-chip-label">Administrator:</span>
                 <span className="agent-dot" />
                 {adminInfo?.name ?? admin.agent}
-                {adminDetail && <span className="seat-detail">{adminDetail}</span>}
+                {adminDetail}
                 <ChevronDown size={12} className="caret" />
               </button>
               {openMenu === 'admin' && (
@@ -438,6 +445,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                   onClose={() => setOpenMenu(null)}
                   pickAgent
                   defaultModel={(id) => settings.agents[id].model}
+                  givenNote={noteOf(admin, 'the administrator')}
                 />
               )}
             </div>

@@ -110,8 +110,14 @@ export interface Settings {
   agentDailyLimit: number
 }
 
-/** The most rounds of discussion a question can be given. */
-export const MAX_DISCUSS_ROUNDS = 3
+/**
+ * The most rounds of discussion a question can be given. The slider goes to 10; past it a number is
+ * typed in (#131). A discussion still ends early once a round of it changes no one's answer.
+ */
+export const MAX_DISCUSS_ROUNDS = 100
+
+/** The rounds the slider offers before "10+", where a number is typed in. */
+export const SLIDER_DISCUSS_ROUNDS = 10
 
 /** A release of the app newer than the one that is running. */
 export interface AppUpdate {
@@ -374,9 +380,10 @@ export interface DiscussionTurn {
  * Why a discussion stopped before the rounds asked for:
  * - settled: in a round, no panelist changed its answer;
  * - too-few: fewer than two panelists had an answer to discuss;
- * - summarized: you asked for the summary (Summarize now).
+ * - summarized: you asked for the summary (Summarize now);
+ * - stopped: you stopped every agent of the panel (Stop all).
  */
-export type DiscussionEnd = 'settled' | 'too-few' | 'summarized'
+export type DiscussionEnd = 'settled' | 'too-few' | 'summarized' | 'stopped'
 
 /**
  * What a panelist answering a follow-up is given of the earlier rounds:
@@ -529,6 +536,12 @@ export interface PosteriorApi {
    */
   stopAgent(runId: string, seatId: string, round?: number, turn?: number): Promise<void>
   summarizeNow(runId: string, round?: number): Promise<void>
+  /**
+   * Stop everything a panel has at work (Stop all): every agent still answering or replying, in any
+   * round and round of discussion, and its administrator. Nothing new starts, not even the summary;
+   * Run again on a round's administrator can still sum up what is there.
+   */
+  stopRun(runId: string): Promise<void>
   rerunAdmin(runId: string, admin: SeatSpec, round?: number): Promise<void>
   revealRunsFolder(): Promise<void>
   /** Ask the user for a folder with the system's dialog. null: cancelled. */

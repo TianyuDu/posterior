@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, PanelLeft, RotateCcw, Settings as SettingsIcon, Trash } from 'lucide-react'
+import { CircleStop, Eye, EyeOff, PanelLeft, RotateCcw, Settings as SettingsIcon, Trash } from 'lucide-react'
 import { attachedPaths, runStatus, type AgentInfo, type AgentQuota, type Run, type RunSummary, type Settings, type StartRunInput } from '../../shared/types'
 import { Composer } from './components/Composer'
 import { RunView } from './components/RunView'
@@ -204,6 +204,16 @@ export default function App() {
           <div className="toolbar-actions no-drag" ref={lens}>
             {run && (
               <>
+                {/* Stop all (#130): every agent of this panel still at work, in any round of discussion, and its administrator. */}
+                {runLive && (
+                  <button
+                    className="btn ghost small stop-all"
+                    onClick={() => void api.stopRun(run.id).catch((err) => setError(errorMessage(err)))}
+                    title="Stop every agent of this panel that is still at work, in any round of discussion, and the administrator. Nothing new starts, not even the summary; the answers given so far are kept, and Run again on the administrator can still sum them up."
+                  >
+                    <CircleStop size={13} /> Stop all
+                  </button>
+                )}
                 <button className="btn ghost small" onClick={() => newPanel(run.question, attachedPaths(run))} title="Start a new panel with this question">
                   <RotateCcw size={13} /> Ask again
                 </button>
@@ -211,7 +221,7 @@ export default function App() {
                   className="icon-btn"
                   onClick={() => void deleteRun()}
                   disabled={runLive}
-                  title={runLive ? 'Stop the run before deleting it' : 'Delete this panel'}
+                  title={runLive ? 'Stop all first, then delete it' : 'Delete this panel'}
                 >
                   <Trash size={15} />
                 </button>

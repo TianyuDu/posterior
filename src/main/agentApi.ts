@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import {
+  AGENT_MAX_DISCUSS_ROUNDS,
   AGENT_PROTOCOL,
   AGENT_SEATABLE,
   AGENT_SOCKET,
@@ -13,7 +14,6 @@ import {
 } from '../shared/agentProtocol'
 import { localTime, runDigest, runsTable } from '../shared/digest'
 import {
-  MAX_DISCUSS_ROUNDS,
   roundsOf,
   runStatus,
   seatDetail,
@@ -365,7 +365,7 @@ export class AgentApi {
       return f
     })
     const folder = assertFolder(params.folder)
-    const discuss = wholeNumber(params.discussion_rounds, 'discussion_rounds', 0, MAX_DISCUSS_ROUNDS, 0)
+    const discuss = wholeNumber(params.discussion_rounds, 'discussion_rounds', 0, AGENT_MAX_DISCUSS_ROUNDS, 0)
     this.checkMayStart()
 
     const run = await this.deps.orchestrator.start({
@@ -409,7 +409,7 @@ export class AgentApi {
     const given = list(params.seats, 'seats', 12)?.map(assertSeatKey)
     const seats = given ? run.panel.filter((id) => given.includes(id)) : run.panel
     if (given && seats.length !== given.length) throw new Error(`Panel ${run.id}'s seats are ${run.panel.join(', ')}.`)
-    const discuss = wholeNumber(params.discussion_rounds, 'discussion_rounds', 0, MAX_DISCUSS_ROUNDS, 0)
+    const discuss = wholeNumber(params.discussion_rounds, 'discussion_rounds', 0, AGENT_MAX_DISCUSS_ROUNDS, 0)
     this.checkMayStart()
     const updated = await this.deps.orchestrator.askFollowUp(run.id, {
       question,

@@ -428,9 +428,10 @@ export class Orchestrator {
   }
 
   /**
-   * Stop a whole run (an agent's stop_run, #124): every panelist and administrator still at work, in
-   * every round. No administrator starts afterwards on what the stopped panelists left: a round whose
-   * administrator hadn't started gets one marked stopped, and Run again can still sum the round up.
+   * Stop a whole run (an agent's stop_run, #124, and the window's Stop all, #130): every panelist and
+   * administrator still at work, in every round. No administrator starts afterwards on what the stopped
+   * panelists left: a round whose administrator hadn't started gets one marked stopped, and Run again
+   * can still sum the round up. A discussion it cuts short says so.
    */
   stopRun(runId: string): void {
     const state = this.active.get(runId)
@@ -441,6 +442,7 @@ export class Orchestrator {
       if (atWork && !state.adminStarted.has(round)) {
         state.adminStarted.add(round)
         state.wrapUp.add(round)
+        if ((r.discuss ?? 0) > 0) r.discussionEnd = 'stopped'
         r.admin = {
           ...newAgentRun(r.adminAgent),
           status: 'stopped',

@@ -605,6 +605,7 @@ function registerIpc(): void {
   ipcMain.handle('run:stop', (_e, runId: unknown, key: unknown, round?: unknown, turn?: unknown) =>
     orchestrator.stopAgent(assertRunId(runId), assertSeatKey(key), assertRound(round), assertTurn(turn))
   )
+  ipcMain.handle('run:stop-all', (_e, runId: unknown) => orchestrator.stopRun(assertRunId(runId)))
   ipcMain.handle('run:summarize', (_e, runId: unknown, round?: unknown) =>
     orchestrator.summarizeNow(assertRunId(runId), assertRound(round))
   )

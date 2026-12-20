@@ -33,5 +33,8 @@ export function discussionEndNote(end: DiscussionEnd, held: number): string {
   if (end === 'summarized') {
     return held === 0 ? 'There was no discussion: you asked for the summary first.' : `The discussion stopped in round ${held}: you asked for the summary.`
   }
+  if (end === 'stopped') {
+    return held === 0 ? 'There was no discussion: you stopped every agent first.' : `The discussion stopped in round ${held}: you stopped every agent.`
+  }
   return `The discussion ended after round ${held}: no panelist changed its answer.`
 }

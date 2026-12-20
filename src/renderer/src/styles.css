@@ -1901,6 +1901,33 @@ kbd {
   margin-top: 10px;
 }
 
+/* A card while one effort is given to every model (#129): its own effort struck through, then the
+   one it will run at, in ink (amber at low effort). */
+.effort-own {
+  color: var(--text-3);
+  text-decoration-thickness: 1px;
+}
+
+.effort-given {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.effort-given.low {
+  color: var(--warning);
+}
+
+/* In a seat's menu: why the effort chosen there is not the one it will run at. */
+.seat-given {
+  margin: 0 4px 8px !important;
+  padding: 7px 9px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
 /* Low effort is on, or a panel ran with it: a state to notice, so in amber. */
 .toggle-chip.effort-chip.low,
 .toggle-chip.effort-chip.low:hover,
@@ -1982,6 +2009,108 @@ kbd {
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.4;
+}
+
+/* The rounds of discussion on a slider (#131): off, 1 to 10, then 10+ with a number typed in. The
+   thumb is 16 px, so a stop sits 8 px in from each end and the ticks and the ink follow it. */
+.discuss-menu {
+  width: 320px;
+}
+
+.discuss-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 6px 8px;
+}
+
+.discuss-number {
+  font: 400 30px/1 var(--display);
+  font-variant-numeric: lining-nums;
+}
+
+.discuss-unit {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.discuss-slider {
+  width: calc(100% - 12px);
+  height: 22px;
+  margin: 0 6px;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.discuss-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--text) calc(8px + (100% - 16px) * var(--at)),
+    var(--surface-3) calc(8px + (100% - 16px) * var(--at))
+  );
+}
+
+.discuss-slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px var(--border-strong),
+    var(--shadow-control);
+  appearance: none;
+}
+
+.discuss-slider:focus-visible {
+  outline: none;
+}
+
+.discuss-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--ring),
+    var(--shadow-control);
+}
+
+.discuss-ticks {
+  position: relative;
+  height: 14px;
+  margin: 2px 6px 0;
+  color: var(--text-3);
+  font: 10.5px var(--mono);
+}
+
+.discuss-ticks span {
+  position: absolute;
+  left: calc(8px + (100% - 16px) * var(--at));
+  transform: translateX(-50%);
+}
+
+.discuss-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 6px 2px;
+  font-size: 12.5px;
+}
+
+.discuss-more input {
+  width: 72px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: 13px var(--mono);
+}
+
+.discuss-more-note {
+  color: var(--text-3);
+  font-size: 11.5px;
 }
 
 /* A round of discussion is headed like the panel, under its answers. */

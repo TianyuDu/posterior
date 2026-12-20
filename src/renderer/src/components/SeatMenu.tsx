@@ -9,6 +9,26 @@ export function modelLabel(agent: AgentInfo | undefined, model: string): string 
   return agent?.models.find((m) => m.id === model)?.label ?? model
 }
 
+/**
+ * A seat's model and effort on its card: "Fable · max". While one effort is given to every model
+ * (#129), the effort the seat will run at, with its own struck through beside it where they differ:
+ * "Fable · max low", so the cards follow the effort chip.
+ */
+export function SeatDetail({ model, own, given, low }: { model: string; own: string; given: string | null; low?: boolean }) {
+  if (given === null || given === own) {
+    const text = [model, own].filter(Boolean).join(' · ')
+    return text ? <span className="seat-detail">{text}</span> : null
+  }
+  return (
+    <span className="seat-detail">
+      {model && `${model} · `}
+      {own && <s className="effort-own">{own}</s>}
+      {own && ' '}
+      <span className={`effort-given ${low ? 'low' : ''}`}>{given || 'default'}</span>
+    </span>
+  )
+}
+
 interface Props {
   agents: AgentInfo[]
   value: SeatSpec
@@ -18,11 +38,13 @@ interface Props {
   pickAgent?: boolean
   /** Model the seat uses when none is chosen (from Settings), shown as the default. */
   defaultModel?: (agent: AgentId) => string
+  /** While one effort is given to every model: what that means for this seat, shown above its efforts. */
+  givenNote?: string
   footer?: ReactNode
 }
 
 /** A small popover to choose a seat's model and effort (and, for the administrator, its CLI). */
-export function SeatMenu({ agents, value, onChange, onClose, pickAgent, defaultModel, footer }: Props) {
+export function SeatMenu({ agents, value, onChange, onClose, pickAgent, defaultModel, givenNote, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const agent = agents.find((a) => a.id === value.agent)
   const listed = agent?.models.some((m) => m.id === value.model) ?? false
@@ -117,6 +139,7 @@ export function SeatMenu({ agents, value, onChange, onClose, pickAgent, defaultM
 
       <section>
         <h4>Effort</h4>
+        {givenNote && <p className="seat-given">{givenNote}</p>}
         {efforts.length === 0 ? (
           <p className="muted small">This model has no effort setting.</p>
         ) : (

@@ -1,5 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { seatAsRan, seatDetail, type AgentId, type PosteriorApi, type Run, type Seat } from '../../shared/types'
+import {
+  allEffortName,
+  effortAt,
+  effortsFor,
+  seatAsRan,
+  seatDetail,
+  type AgentId,
+  type AgentInfo,
+  type PosteriorApi,
+  type Run,
+  type Seat,
+  type SeatSpec,
+  type Settings
+} from '../../shared/types'
 
 declare global {
   interface Window {
@@ -57,6 +70,25 @@ export function deanonymize(text: string, run: Run): string {
       // "Panelist A" -> "Claude Code"
       .replace(/\bPanelist ([A-Z])\b/g, (match, label: string) => (labels[label] ? name(label) : match))
   )
+}
+
+/**
+ * The effort a seat will run at while one effort is given to every model (`Settings.allEffort`): that
+ * level as the seat's model takes it, worked out as the orchestrator will when the CLI starts (#129).
+ * null: each seat runs at its own effort.
+ */
+export function givenEffort(agents: AgentInfo[], settings: Settings, seat: SeatSpec): string | null {
+  const level = settings.allEffort
+  if (!level) return null
+  const model = seat.model || settings.agents[seat.agent]?.model.trim() || ''
+  return effortAt(effortsFor(agents.find((a) => a.id === seat.agent), model), level)
+}
+
+/** What a card's tooltip adds while one effort is given to every model: the effort the seat runs at, and its own. '' otherwise. */
+export function givenEffortNote(settings: Settings, seat: SeatSpec, given: string | null, who = 'this seat'): string {
+  if (given === null) return ''
+  const own = seat.effort && seat.effort !== given ? `, not at its own ${seat.effort}` : ''
+  return `${allEffortName(settings.allEffort)} is on for every model, so ${who} runs at ${given || 'its default effort'}${own}. Choose Each seat's own on the effort chip to use its own effort again.`
 }
 
 /** Re-render every `interval` ms while `active` (for live timers). */

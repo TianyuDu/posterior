@@ -152,6 +152,15 @@ export function AdminPanel({ run, round, agents, now }: Props) {
             <Sparkles size={13} /> Summarize now
           </button>
         )}
+        {!admin && panelLive.length > 0 && (
+          <button
+            className="btn small ghost stop-all"
+            title="Stop every agent still at work, in any round of discussion, without a summary. The answers given so far are kept, and Run again can still sum them up."
+            onClick={() => void act(() => api.stopRun(run.id))}
+          >
+            <CircleStop size={13} /> Stop all
+          </button>
+        )}
         {adminLive && (
           <button className="icon-btn" title="Stop the administrator" onClick={() => void act(() => api.stopAgent(run.id, 'admin', round))}>
             <CircleStop size={15} />
@@ -227,7 +236,13 @@ export function AdminPanel({ run, round, agents, now }: Props) {
 
       {admin && !adminLive && !report && (
         <div className="admin-body">
-          {admin.error && <div className="error-box">{admin.error}</div>}
+          {admin.status === 'stopped' ? (
+            <p className="muted admin-note">
+              {admin.error ?? 'The administrator was stopped.'} Run again to sum up the answers there are.
+            </p>
+          ) : (
+            admin.error && <div className="error-box">{admin.error}</div>
+          )}
           {terminal}
           {admin.text && (
             <details className="raw">

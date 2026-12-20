@@ -20,6 +20,7 @@ const api: PosteriorApi = {
   askFollowUp: (runId, input) => ipcRenderer.invoke('run:follow-up', runId, input),
   stopAgent: (runId, agentId, round, turn) => ipcRenderer.invoke('run:stop', runId, agentId, round, turn),
   summarizeNow: (runId, round) => ipcRenderer.invoke('run:summarize', runId, round),
+  stopRun: (runId) => ipcRenderer.invoke('run:stop-all', runId),
   rerunAdmin: (runId, adminAgent, round) => ipcRenderer.invoke('run:rerun-admin', runId, adminAgent, round),
   revealRunsFolder: () => ipcRenderer.invoke('runs:reveal'),
   chooseFolder: (current) => ipcRenderer.invoke('folder:choose', current),

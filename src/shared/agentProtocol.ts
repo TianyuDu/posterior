@@ -29,6 +29,13 @@ export const AGENT_PROTOCOL = 1
 export const DEFAULT_AGENT_DAILY_LIMIT = 10
 
 /**
+ * The most rounds of discussion an agent may give a panel it starts. The window allows far more
+ * (MAX_DISCUSS_ROUNDS, #131); an agent stays at the 3 it was given in #124, so a panel it starts can't
+ * run long on the owner's plans.
+ */
+export const AGENT_MAX_DISCUSS_ROUNDS = 3
+
+/**
  * The CLIs a panel started by an agent may seat. Such a panel runs in the background, where nobody
  * answers a terminal's prompts, and Kimi Code's plan is for interactive use only.
  */

@@ -1,4 +1,5 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
+import { changedAnswer } from '../shared/discussion'
 import type { AdminReport, ConsensusPoint, ConsensusRating, DiscussionEnd, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
 
 /**
@@ -217,7 +218,93 @@ function discussionEndSentence(discussion: DiscussionHeld): string {
   if (discussion.end === 'settled') return ` It ended after round ${held} of the ${discussion.rounds} planned, because no panelist changed its answer in that round.`
   if (discussion.end === 'summarized') return ` It was cut short in round ${held}, when the user asked for your summary; a panelist with no reply in that round was stopped before replying.`
   if (discussion.end === 'too-few') return ` It stopped after round ${held}, with fewer than two panelists left to discuss.`
+  if (discussion.end === 'stopped') return ` It was stopped in round ${held}, when the user stopped every panelist; a panelist with no reply in that round was stopped before replying.`
   return ''
+}
+
+/**
+ * How much of the panel's answers the administrator's prompt may hold, in bytes: the opening answers
+ * and the discussion together. A long discussion (up to MAX_DISCUSS_ROUNDS rounds, #131) would otherwise
+ * outgrow one message: in a terminal the prompt is the CLI's argument, and macOS limits a program's
+ * arguments to 1 MB, and the models' context is smaller still. Past it the middle rounds of the
+ * discussion are shortened (`talkAtLength`); the discussion always keeps at least `MIN_TALK_BUDGET`.
+ */
+export const ADMIN_ANSWERS_BUDGET = 500_000
+const MIN_TALK_BUDGET = 120_000
+
+/** A text's length in bytes, as the CLI receives it (UTF-8). */
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length
+}
+
+/** A reply's response to the other panelists: what it wrote before its revised answer (the first 1,500 characters when it set no heading). */
+function responsePart(text: string): string {
+  const at = text.search(/^#{1,6}\s*Revised answer\b/im)
+  const part = at > 0 ? text.slice(0, at) : text.slice(0, 1500)
+  return part.replace(/^#{1,6}\s*Discussion\s*$/im, '').trim() + (at > 0 || text.length <= 1500 ? '' : ' …')
+}
+
+/** A reply's last line, as the panelist gave it: whether its answer changed. */
+function changedLine(text: string): string {
+  const changed = changedAnswer(text)
+  return changed === null ? '(It did not say whether its answer changed.)' : `Changed my answer: ${changed ? 'yes' : 'no'}`
+}
+
+/**
+ * The discussion as the administrator reads it, within `budget` bytes. Each round is given in full while
+ * it fits. Past that the middle rounds are shortened, the oldest first: to each reply's response to the
+ * others, without its revised answer; then to whether each panelist changed its answer; then left out.
+ * The last round, which holds every final answer, is always given in full.
+ */
+function talkAtLength(turns: { label: string; text: string }[][], labels: string[], budget: number): string {
+  type Depth = 'full' | 'response' | 'change' | 'out'
+  const depth: Depth[] = turns.map(() => 'full')
+  const round = (replies: { label: string; text: string }[], i: number): string => {
+    const missing = labels.filter((label) => !replies.some((reply) => reply.label === label))
+    const what =
+      i === 0
+        ? `Each panelist read the others' opening answers, replied to them under "Discussion" and answered the question again under "Revised answer".`
+        : `Each panelist read the others' replies in round ${i}, then replied again in the same way.`
+    const shortened =
+      depth[i] === 'response'
+        ? "Shortened for length: each reply's response to the others, without its revised answer. The last round has every panelist's final answer."
+        : depth[i] === 'change'
+          ? 'Shortened for length: whether each panelist changed its answer.'
+          : ''
+    const body =
+      depth[i] === 'change'
+        ? [replies.map((reply) => `- Panelist ${reply.label}: ${changedLine(reply.text)}`).join('\n')]
+        : replies.map((reply) =>
+            depth[i] === 'response'
+              ? `### Panelist ${reply.label}\n\n${responsePart(reply.text)}\n\n${changedLine(reply.text)}`
+              : `### Panelist ${reply.label}\n\n${reply.text.trim()}`
+          )
+    return [
+      `## Discussion, round ${i + 1}`,
+      what,
+      ...(shortened ? [`(${shortened})`] : []),
+      ...body,
+      ...(missing.length ? [`(${missing.map((label) => `Panelist ${label}`).join(', ')} gave no reply in this round.)`] : [])
+    ].join('\n\n')
+  }
+  const render = (): string => {
+    const parts: string[] = []
+    for (let i = 0; i < turns.length; i++) {
+      if (depth[i] !== 'out') {
+        parts.push(round(turns[i], i))
+        continue
+      }
+      let last = i
+      while (last + 1 < turns.length && depth[last + 1] === 'out') last++
+      parts.push(last === i ? `## Discussion, round ${i + 1}\n\n(Left out for length.)` : `## Discussion, rounds ${i + 1} to ${last + 1}\n\n(Left out for length.)`)
+      i = last
+    }
+    return parts.join('\n\n')
+  }
+  for (const next of ['response', 'change', 'out'] as Depth[]) {
+    for (let i = 0; i < turns.length - 1 && byteLength(render()) > budget; i++) depth[i] = next
+  }
+  return render()
 }
 
 /**
@@ -266,23 +353,9 @@ ${meeting.earlier
 
 `
     : ''
+  // A long discussion is shortened to fit, around the opening answers, which are always given in full.
   const talks = discussed
-    ? discussion!.turns
-        .map((replies, i) => {
-          const missing = labels.filter((label) => !replies.some((reply) => reply.label === label))
-          const what =
-            i === 0
-              ? `Each panelist read the others' opening answers, replied to them under "Discussion" and answered the question again under "Revised answer".`
-              : `Each panelist read the others' replies in round ${i}, then replied again in the same way.`
-          const parts = [
-            `## Discussion, round ${i + 1}`,
-            what,
-            ...replies.map((reply) => `### Panelist ${reply.label}\n\n${reply.text.trim()}`),
-            ...(missing.length ? [`(${missing.map((label) => `Panelist ${label}`).join(', ')} gave no reply in this round.)`] : [])
-          ]
-          return parts.join('\n\n')
-        })
-        .join('\n\n')
+    ? talkAtLength(discussion!.turns, labels, Math.max(MIN_TALK_BUDGET, ADMIN_ANSWERS_BUDGET - byteLength(blocks)))
     : ''
   const answersSection = discussed
     ? `## Opening answers${meeting ? ' to the follow-up' : ''} (identities hidden)

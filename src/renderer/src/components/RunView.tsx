@@ -43,11 +43,12 @@ import {
 import { answersText } from '../../../shared/answers'
 import { changedAnswer, discussionEndNote } from '../../../shared/discussion'
 import { totalUsage } from '../../../shared/usage'
-import { AGENT_META, api, errorMessage, fileSize, seatInfo, timeAgo, useNow } from '../lib'
+import { AGENT_META, api, errorMessage, fileSize, givenEffort, givenEffortNote, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
 import { DiscussChip } from './DiscussChip'
 import { EffortChip } from './EffortChip'
+import { SeatDetail } from './SeatMenu'
 import { usageDetails, usageLabel } from './Usage'
 
 interface Props {
@@ -536,7 +537,10 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
   const canSend = question.trim().length > 0 && asking.length > 0 && !busy
   // The administrator who chaired the last round chairs this one too.
   const last = run.followUps?.length ? run.followUps[run.followUps.length - 1] : run
-  const chairDetail = seatDetail({ agent: last.adminAgent, model: last.adminModel ?? '', effort: last.adminEffort ?? '' })
+  // With one effort given to every model, the chair runs at that one (#129).
+  const chairSeat = { agent: last.adminAgent, model: last.adminModel ?? '', effort: last.adminEffort ?? '' }
+  const chairGiven = givenEffort(agents, settings, chairSeat)
+  const chairDetail = seatDetail({ ...chairSeat, effort: chairGiven ?? chairSeat.effort })
   const chair = `${AGENT_META[last.adminAgent].name}${chairDetail ? ` (${chairDetail})` : ''}`
 
   const submit = async () => {
@@ -590,6 +594,10 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
               const info = seatInfo(run, seatId)
               const ok = installed(seatId)
               const on = asking.includes(seatId)
+              // The card shows what the follow-up will run: the seat's own effort, or the one every model is given (#129).
+              const seat = seatOf(run, seatId)
+              const given = givenEffort(agents, settings, seat)
+              const twin = info.detail.match(/#\d+$/)?.[0]
               return (
                 <button
                   key={seatId}
@@ -600,15 +608,15 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
                   title={
                     !ok
                       ? `${info.name} isn't installed any more`
-                      : on
-                        ? `${info.full} answers the follow-up. Click to leave it out.`
-                        : `${info.full} sits this one out. Click to ask it too.`
+                      : `${on ? `${info.full} answers the follow-up. Click to leave it out.` : `${info.full} sits this one out. Click to ask it too.`}${given !== null ? `\n${givenEffortNote(settings, seat, given)}` : ''}`
                   }
                   onClick={() => toggle(seatId)}
                 >
                   <span className="agent-dot" />
                   {info.name}
-                  {info.detail && <span className="seat-detail">{info.detail}</span>}
+                  {/* What the follow-up will run: the seat's model and its own effort, or the one every model is given. */}
+                  <SeatDetail model={seat.model.replace(/^[\w.-]+\//, '')} own={seat.effort} given={given} low={settings.allEffort === 'low'} />
+                  {twin && <span className="seat-detail">{twin}</span>}
                 </button>
               )
             })}
