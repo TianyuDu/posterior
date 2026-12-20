@@ -537,3 +537,7 @@ The owner asked for the rounds of discussion as a slider from 1 to 10, with a 10
 ## #132 CI testing for the build (planned, 2026-12-20)
 
 The owner said the project needs CI testing for the build and asked for good practices. Recommended a staged plan that fits this repo: typecheck and build on a macOS runner for every push that touches code, unit tests on the pure functions and the CLI output parsers with recorded fixtures, a smoke test of the packaged app, an end-to-end panel with stand-in CLIs, and no live model runs or secrets in CI. Nothing is built yet; waiting for the owner to choose where to start.
+
+## #133 A group-chat view of the discussion (in progress, 2026-12-20)
+
+Watching a panel of seven in its second round of discussion, the owner asked for a view of the discussion itself, like a group chat. The plan is a Chat view beside the panes for a round with a discussion: the opening answers and every reply as messages, round by round in the order they came in, each with its model, letter and time, the reply's response to the others in full and its revised answer folded away, panelists named by model where a reply says "Panelist B", and those still replying shown as typing.
