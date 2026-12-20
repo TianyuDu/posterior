@@ -505,3 +505,7 @@ The owner asked whether Claude Code could remote-control Posterior, and whether 
 ## #124 An agent interface, so Claude Code can run panels (done, 2026-12-19)
 
 The owner asked to build v1 of the agent interface from #123, with the defaults proposed there: panels an agent starts run in the background without Kimi (an exception to terminals first that the owner approved), the bridge reports an error when the app isn't open, and agents may start 10 panels a day. Settings → Agent access now lets Claude Code, or another agent that speaks MCP, start panels, wait for them, read any saved panel as Markdown and ask follow-ups on its own, through a socket in the app's data folder and a bridge shipped with the app that one `claude mcp add` command registers; such panels are marked in the window. Checked in a hidden copy with a stand-in Gemini CLI, and with real Claude Code asking a stand-in panel through the bridge; not yet tried with a live panel of real models or in the download.
+
+## #125 Restart the owner's app with agent access (done, 2026-12-20)
+
+The owner asked to restart their open copy so it has Settings → Agent access from #124, which their copy, opened again for #120, predates. No agent was at work, no terminal was open and no run had been saved for about 50 hours, so `main` was built in the checkout, the old copy was quit and it was opened again on their own data. Agent access stays off until it is turned on in Settings.
