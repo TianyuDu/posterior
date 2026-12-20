@@ -77,7 +77,8 @@ export class Store {
         createdAt: run.createdAt,
         panel: run.panel.map((seatId) => seatOf(run, seatId).agent),
         status: runStatus(run),
-        followUps: run.followUps?.length ?? 0
+        followUps: run.followUps?.length ?? 0,
+        ...(run.startedBy === 'agent' ? { startedBy: 'agent' as const } : {})
       })
     }
     return summaries.sort((a, b) => b.createdAt - a.createdAt)

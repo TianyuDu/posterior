@@ -97,6 +97,13 @@ export interface Settings {
    * every panelist reads the others' latest answers, replies and answers again. For the next question or follow-up.
    */
   discussRounds: number
+  /**
+   * Agent access (#124): agents such as Claude Code may start panels and read them through the app's socket
+   * (src/main/agentApi.ts) and its bridge (src/main/bridge.ts). Off unless turned on in Settings.
+   */
+  agentAccess: boolean
+  /** The most panels and follow-ups agents may start in a day. */
+  agentDailyLimit: number
 }
 
 /** The most rounds of discussion a question can be given. */
@@ -339,6 +346,8 @@ export interface Run {
   discussionEnd?: DiscussionEnd
   /** Follow-up questions, in the order they were asked: each is a round of its own after the panel's question. */
   followUps?: FollowUp[]
+  /** An agent started the panel through agent access (#124). Missing: it was asked in the window. */
+  startedBy?: 'agent'
 }
 
 /**
@@ -388,6 +397,8 @@ export interface FollowUp {
   discuss?: number
   discussion?: DiscussionTurn[]
   discussionEnd?: DiscussionEnd
+  /** An agent asked the follow-up through agent access (#124). Missing: it was asked in the window. */
+  startedBy?: 'agent'
 }
 
 /**
@@ -440,6 +451,8 @@ export interface RunSummary {
   status: RunStatus
   /** How many follow-up questions the panel was asked. */
   followUps: number
+  /** An agent started the panel (#124). */
+  startedBy?: 'agent'
 }
 
 export interface StartRunInput {
@@ -456,6 +469,8 @@ export interface StartRunInput {
   files?: string[]
   /** Rounds of discussion before the administrator sums up (0 or missing: none). */
   discuss?: number
+  /** Started by an agent through agent access: other panels' terminals stay open. Missing: from the window. */
+  startedBy?: 'agent'
 }
 
 export interface FollowUpInput {
@@ -465,6 +480,23 @@ export interface FollowUpInput {
   hearing: Hearing
   /** Rounds of discussion before the administrator sums up (0 or missing: none). */
   discuss?: number
+  /** Asked by an agent through agent access: other panels' terminals stay open. Missing: from the window. */
+  startedBy?: 'agent'
+}
+
+/** How agent access stands, for Settings (#124). */
+export interface AgentAccessStatus {
+  /** Turned on in Settings. */
+  enabled: boolean
+  /** The socket is open: agents can connect. */
+  listening: boolean
+  /** Why it couldn't open, if it couldn't. */
+  error: string | null
+  /** The command that connects Claude Code to this copy of Posterior. */
+  command: string
+  /** Panels and follow-ups agents have started today, and the most they may. */
+  usedToday: number
+  limit: number
 }
 
 export type MenuAction = 'new' | 'settings' | 'check-updates'
@@ -523,6 +555,8 @@ export interface PosteriorApi {
   openUpdatePage(): Promise<void>
   /** This copy runs from source (a build of the repository), not from the download. */
   fromSource(): Promise<boolean>
+  /** How agent access stands: on or off, listening, the command that connects Claude Code (#124). */
+  agentStatus(): Promise<AgentAccessStatus>
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
   endSessions(runId: string): Promise<void>
   /** Open an agent's saved conversation again in a terminal (claude --resume, codex resume, kimi -S). */

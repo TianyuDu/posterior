@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, CircleQuestionMark, CornerDownRight, LoaderCircle, PanelLeftClose, Settings as SettingsIcon, SquarePen, Trash } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, CircleQuestionMark, CornerDownRight, LoaderCircle, PanelLeftClose, Settings as SettingsIcon, SquarePen, Trash } from 'lucide-react'
 import type { AgentInfo, AgentQuota, RunSummary } from '../../../shared/types'
 import { AGENT_META, timeAgo, useNow } from '../lib'
 import { Logo } from './Logo'
@@ -121,6 +121,11 @@ export function Sidebar({ runs, activeId, agents, quotas, onSelect, onDelete, on
                   ))}
                 </span>
                 <span>{timeAgo(run.createdAt, now)}</span>
+                {run.startedBy === 'agent' && (
+                  <span className="history-agent" title="Started by an agent">
+                    <Bot size={11} />
+                  </span>
+                )}
                 {run.followUps > 0 && (
                   <span className="history-followups" title={`${run.followUps} follow-up question${run.followUps === 1 ? '' : 's'}`}>
                     <CornerDownRight size={10} />

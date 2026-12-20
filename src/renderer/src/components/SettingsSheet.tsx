@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { FolderOpen, X } from 'lucide-react'
-import type { AgentId, AgentInfo, AgentSettings, Settings } from '../../../shared/types'
+import { Check, Copy, FolderOpen, X } from 'lucide-react'
+import type { AgentAccessStatus, AgentId, AgentInfo, AgentSettings, Settings } from '../../../shared/types'
 import { AGENT_META, api, errorMessage } from '../lib'
 
 interface Props {
@@ -14,6 +14,12 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<Settings>(settings)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [access, setAccess] = useState<AgentAccessStatus | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    api.agentStatus().then(setAccess, () => setAccess(null))
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -38,6 +44,18 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
   const showReportsFolder = () => {
     setError(null)
     api.revealReports(undefined, undefined, draft.reportsFolder || undefined).catch((err) => setError(errorMessage(err)))
+  }
+
+  const copyCommand = async () => {
+    if (!access) return
+    setError(null)
+    try {
+      await navigator.clipboard.writeText(access.command)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   const save = async () => {
@@ -268,6 +286,58 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
               />
               Look for newer versions automatically
             </label>
+          </div>
+
+          <h3 className="section-title">Agent access</h3>
+          <p className="muted small">
+            Let Claude Code, or another agent that speaks MCP, ask panels for you: it can start a panel, wait for it, read
+            its report and ask follow-ups. With Claude Code&rsquo;s Remote Control you can then ask a panel from your phone.
+            A panel an agent starts runs in the background without Kimi (its plan is for interactive use), one at a time,
+            and is marked in the sidebar. Agents can read every saved panel but stop or follow up only on their own, and
+            they can&rsquo;t type into a terminal or change settings. Each panel spends your plan limits, so the day&rsquo;s
+            panels are capped.
+          </p>
+          <div className="reports-settings">
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={draft.agentAccess}
+                onChange={(e) => setDraft((d) => ({ ...d, agentAccess: e.target.checked }))}
+              />
+              Let agents ask panels
+            </label>
+            <div className="panel-settings">
+              <label>
+                <span>Panels and follow-ups agents may start a day</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.agentDailyLimit}
+                  onChange={(e) => setDraft((d) => ({ ...d, agentDailyLimit: Number(e.target.value) }))}
+                />
+              </label>
+            </div>
+            {access && (
+              <div className="reports-folder">
+                <span className="field-label">To connect Claude Code, run this once in a terminal</span>
+                <div className="reports-folder-row">
+                  <input readOnly className="mono" value={access.command} title={access.command} onFocus={(e) => e.currentTarget.select()} />
+                  <button className="btn small" onClick={() => void copyCommand()}>
+                    {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <span className="muted small">
+                  {draft.agentAccess !== access.enabled
+                    ? 'Save to apply.'
+                    : access.error
+                      ? `Agent access couldn't start: ${access.error}`
+                      : access.listening
+                        ? `On: agents can connect while Posterior is open. ${access.usedToday} of ${access.limit} used today.`
+                        : 'Off.'}
+                </span>
+              </div>
+            )}
           </div>
 
           <h3 className="section-title">Developer</h3>

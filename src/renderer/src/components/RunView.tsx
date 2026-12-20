@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import {
   ArrowUp,
+  Bot,
   Brain,
   Check,
   ChevronsDownUp,
@@ -156,6 +157,15 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
             </span>
           )}
           <DiscussionMeta discuss={run.discuss} />
+          {run.startedBy === 'agent' && (
+            <span
+              className="meta-chip"
+              title="An agent such as Claude Code asked this panel through agent access (Settings). It ran in the background."
+            >
+              <Bot size={12} />
+              Started by an agent
+            </span>
+          )}
           {developerMode && (
             <span
               className="meta-chip low-effort-meta"
@@ -474,6 +484,12 @@ function FollowUpHead({ run, round, followUp }: { run: Run; round: number; follo
           {asked}
         </span>
         <DiscussionMeta discuss={followUp.discuss} />
+        {followUp.startedBy === 'agent' && (
+          <span className="meta-chip" title="An agent such as Claude Code asked this follow-up through agent access (Settings).">
+            <Bot size={12} />
+            Asked by an agent
+          </span>
+        )}
         <span className="meta-chip">{timeAgo(followUp.askedAt, Date.now())}</span>
       </div>
     </header>

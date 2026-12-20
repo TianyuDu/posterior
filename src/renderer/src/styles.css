@@ -693,6 +693,12 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* A panel an agent started (agent access, #124). */
+.history-agent {
+  display: inline-flex;
+  align-items: center;
+}
+
 /* Appears when the pointer is on the row, or with keyboard focus. */
 .history-delete {
   position: absolute;

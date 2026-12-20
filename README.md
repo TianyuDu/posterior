@@ -161,6 +161,33 @@ Terminals stay open after a panel, so you can follow up with any agent. They clo
 
 Runs are saved as JSON in `~/Library/Application Support/Posterior/runs/` (File → Show Runs Folder). Reports, for the panels that save them, are Markdown files in the reports folder (File → Show Reports Folder); deleting a panel leaves its reports where they are. The copies of attached files are in `attachments/` in the app's data folder, one folder per panel, and are deleted with their panel. A Mac that ran the app under its former name, Consensus, keeps its data in the folder with that name.
 
+## Ask from Claude Code
+
+Claude Code, or another agent that speaks MCP, can ask panels for you while Posterior is open. With Claude Code's [Remote Control](https://code.claude.com/docs/en/remote-control) you can then ask one from your phone: the session runs on your Mac, and the phone is a window onto it.
+
+1. In Posterior, open **Settings → Agent access** and turn on **Let agents ask panels**.
+2. Run the command shown there once in a terminal. It registers Posterior's bridge with Claude Code for all your projects; for the app in Applications it reads:
+   ```bash
+   claude mcp add --scope user posterior -e ELECTRON_RUN_AS_NODE=1 -- /Applications/Posterior.app/Contents/MacOS/Posterior /Applications/Posterior.app/Contents/Resources/app.asar/out/main/bridge.js mcp
+   ```
+   The bridge runs with Posterior's own Electron, so nothing else needs installing. Posterior doesn't change Claude Code's settings itself.
+3. Ask Claude Code for a panel ("ask a Posterior panel whether …"). It has these tools:
+   - `ask_panel` starts a panel with the seats, administrator, rounds of discussion, web search, files and folder you would pick in the window. It returns at once; a panel takes from one to ten minutes.
+   - `wait_for_run` waits for it, then gives the report as Markdown: the consensus score, the summary, each model's share, the matrix and the pooled estimates.
+   - `get_run` and `list_runs` read any saved panel, also those asked in the window; `include_answers` adds each model's final answer.
+   - `ask_follow_up`, `stop_run` and `summarize_now` work on panels an agent started.
+   - `list_agents` and `plan_usage` give the CLIs with their models and efforts, and how much of each plan is used.
+
+An agent may do less than the window:
+
+- Its panels run in the background, never seat Kimi (its plan is for interactive use only), run one at a time and are marked in the sidebar. Nobody would be at their terminals to answer prompts, so they don't use terminals.
+- Agents may start 10 panels and follow-ups a day; Settings changes the number.
+- An agent can read every saved panel, but stop, sum up or follow up only on panels an agent started. It can't type into a terminal, change settings, delete a panel or see who is signed in.
+- Agents reach Posterior through a socket in its data folder that only your user can open. Posterior opens no network port.
+- A CLI that Posterior started as a panelist can't use it, even with Posterior among its own MCP servers.
+
+The bridge is a command line too: `ELECTRON_RUN_AS_NODE=1 <Posterior's executable> <bridge.js> ask "…" --wait` prints the report, and `help` lists the commands.
+
 ## Plan usage
 
 Every panel uses your subscriptions' usage limits, in terminals and in the background alike. Anthropic: when signed in with a plan, `claude -p` and the Agent SDK "still draw from your subscription limits" ([help article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). The sidebar shows how much of each plan is used, from what the CLIs themselves report. Posterior never reads or sends your login tokens.
@@ -251,8 +278,11 @@ src/main/          Electron main process
   quota.ts         plan usage and the signed-in account, as each CLI reports them
   updates.ts       asks the npm registry whether a CLI has a newer version
   release.ts       asks GitHub whether a newer release of the app is out
+  agentApi.ts      agent access: the socket agents reach the open app through, and what they may do
+  bridge.ts        the program Claude Code starts: an MCP server over stdio, and a command line
+  validate.ts      checks on what the window and agents send
 src/preload/       typed IPC bridge
-src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them
+src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them; digest.ts writes a run as Markdown for agents; agentProtocol.ts is what the socket and the bridge share
 src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, shares, matrix, estimates, follow-ups, discussions, the notice about a new release)
 build/             icon (icon.svg → `npm run icon` → icon.png, icon.icns)
 scripts/           icon renderer; node-pty install fix

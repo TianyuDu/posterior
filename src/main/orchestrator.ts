@@ -32,6 +32,7 @@ import {
   type StartRunInput,
   seatOf
 } from '../shared/types'
+import { PANEL_RUN_ENV } from '../shared/agentProtocol'
 import { changedAnswer } from '../shared/discussion'
 import { randomUUID } from 'node:crypto'
 import {
@@ -86,6 +87,11 @@ export interface OrchestratorDeps {
   resolveBin(id: AgentId): Promise<string | null>
   emit(run: Run): void
   runsChanged(): void
+  /**
+   * A run's work has all finished: no panelist or administrator is at work in any round (#124). A run
+   * can look finished for a moment before that, between a panelist's answer and the administrator's start.
+   */
+  idle?(run: Run): void
 }
 
 /** A seat id ("claude", "claude-2", ...) or 'admin'. */
@@ -142,6 +148,8 @@ interface ActiveRun {
   lines: Map<string, { last: Key; over: boolean; settled: Promise<void> }>
   /** The run was deleted: don't save or emit it any more. */
   discarded?: boolean
+  /** Panelists' and administrators' turns under way (runPanelist, runAdmin): the run is at work while any is. */
+  working: number
 }
 
 function terminalId(runId: string, key: Key, round = 0, turn = 0): string {
@@ -253,6 +261,22 @@ export class Orchestrator {
     return this.active.get(id)?.run ?? null
   }
 
+  /** A panelist or an administrator of the run is at work, or about to start (see `idle`). */
+  isWorking(id: string): boolean {
+    return (this.active.get(id)?.working ?? 0) > 0
+  }
+
+  /** Counts a turn of work in a run, so that `idle` says when the last one ends. */
+  private async working(state: ActiveRun, work: () => Promise<void>): Promise<void> {
+    state.working++
+    try {
+      await work()
+    } finally {
+      state.working--
+      if (state.working === 0 && !state.discarded) this.deps.idle?.(state.run)
+    }
+  }
+
   async start(input: StartRunInput): Promise<Run> {
     const question = input.question.trim()
     const specs = input.seats.filter((s) => AGENT_IDS.includes(s.agent)).slice(0, 12)
@@ -292,7 +316,8 @@ export class Orchestrator {
       adminModel: input.admin.model,
       adminEffort: input.admin.effort,
       admin: null,
-      ...(discuss > 0 ? { discuss } : {})
+      ...(discuss > 0 ? { discuss } : {}),
+      ...(input.startedBy === 'agent' ? { startedBy: 'agent' as const } : {})
     }
     for (const id of panel) run.agents[id] = newAgentRun(seats[id].agent)
     // The folder is made when the first report is saved, so a panel nobody answers leaves none.
@@ -305,9 +330,12 @@ export class Orchestrator {
     }
 
     // Only the panels still in progress keep their terminals open; finished ones
-    // keep their answers, and their conversations can be reopened.
-    for (const other of [...this.active.values()]) {
-      if (runStatus(other.run) !== 'running') this.endSessions(other.run.id)
+    // keep their answers, and their conversations can be reopened. A panel an agent starts
+    // runs in the background and leaves the terminals you have open alone.
+    if (input.startedBy !== 'agent') {
+      for (const other of [...this.active.values()]) {
+        if (runStatus(other.run) !== 'running') this.endSessions(other.run.id)
+      }
     }
 
     const state = this.track(run)
@@ -351,7 +379,8 @@ export class Orchestrator {
       adminModel: chair.adminModel ?? '',
       adminEffort: chair.adminEffort ?? '',
       admin: null,
-      ...(discuss > 0 ? { discuss } : {})
+      ...(discuss > 0 ? { discuss } : {}),
+      ...(input.startedBy === 'agent' ? { startedBy: 'agent' as const } : {})
     }
     for (const id of asked) followUp.agents[id] = newAgentRun(seatOf(run, id).agent)
     run.followUps = [...(run.followUps ?? []), followUp]
@@ -359,8 +388,10 @@ export class Orchestrator {
 
     // Only the round at work keeps its terminals open: the earlier rounds' close, as do those of
     // other panels that have finished. Their answers are kept, and their conversations can be reopened.
-    for (const other of [...this.active.values()]) {
-      if (other !== state && runStatus(other.run) !== 'running') this.endSessions(other.run.id)
+    if (input.startedBy !== 'agent') {
+      for (const other of [...this.active.values()]) {
+        if (other !== state && runStatus(other.run) !== 'running') this.endSessions(other.run.id)
+      }
     }
     this.deps.terminals.disposeWhere(`${run.id}:`)
 
@@ -394,6 +425,37 @@ export class Orchestrator {
       this.touch(state, true)
       if (key !== 'admin') this.advance(state, round)
     }
+  }
+
+  /**
+   * Stop a whole run (an agent's stop_run, #124): every panelist and administrator still at work, in
+   * every round. No administrator starts afterwards on what the stopped panelists left: a round whose
+   * administrator hadn't started gets one marked stopped, and Run again can still sum the round up.
+   */
+  stopRun(runId: string): void {
+    const state = this.active.get(runId)
+    if (!state) return
+    roundsOf(state.run).forEach((r, round) => {
+      const stages = stagesOf(r)
+      const atWork = stages.some((stage) => stage.panel.some((id) => isLive(stage.agents[id])))
+      if (atWork && !state.adminStarted.has(round)) {
+        state.adminStarted.add(round)
+        state.wrapUp.add(round)
+        r.admin = {
+          ...newAgentRun(r.adminAgent),
+          status: 'stopped',
+          endedAt: Date.now(),
+          error: 'Stopped before the administrator started.',
+          report: null,
+          panelists: []
+        }
+      }
+      stages.forEach((stage, turn) => {
+        for (const id of stage.panel) if (isLive(stage.agents[id])) this.stopAgent(runId, id, round, turn)
+      })
+      if (isLive(r.admin)) this.stopAgent(runId, 'admin', round)
+    })
+    this.touch(state, true)
   }
 
   /**
@@ -529,7 +591,7 @@ export class Orchestrator {
     let usageTimer: NodeJS.Timeout | null = null
     this.deps.terminals.spawn(
       id,
-      { file: bin, args: resumeArgs, cwd: target.session.cwd, env: terminalEnv(env) },
+      { file: bin, args: resumeArgs, cwd: target.session.cwd, env: terminalEnv({ ...env, [PANEL_RUN_ENV]: runId }) },
       {
         onExit: () => {
           if (usageTimer) clearInterval(usageTimer)
@@ -563,14 +625,19 @@ export class Orchestrator {
       saveTimer: null,
       lastStatus: runStatus(run),
       capture: new Map(),
-      lines: new Map()
+      lines: new Map(),
+      working: 0
     }
     this.active.set(run.id, state)
     return state
   }
 
   /** A seat answers at one stage of a round: its opening answer (`turn` 0), or its reply in round `turn` of the discussion. */
-  private async runPanelist(state: ActiveRun, seatId: string, round: number, turn = 0): Promise<void> {
+  private runPanelist(state: ActiveRun, seatId: string, round: number, turn = 0): Promise<void> {
+    return this.working(state, () => this.panelistTurn(state, seatId, round, turn))
+  }
+
+  private async panelistTurn(state: ActiveRun, seatId: string, round: number, turn: number): Promise<void> {
     const settings = this.deps.settings()
     const { run } = state
     const r = roundOf(run, round)!
@@ -747,7 +814,11 @@ export class Orchestrator {
     for (const id of speakers) void this.runPanelist(state, id, round, before + 1)
   }
 
-  private async runAdmin(state: ActiveRun, round: number): Promise<void> {
+  private runAdmin(state: ActiveRun, round: number): Promise<void> {
+    return this.working(state, () => this.adminTurn(state, round))
+  }
+
+  private async adminTurn(state: ActiveRun, round: number): Promise<void> {
     const { run } = state
     const r = roundOf(run, round)!
     const settings = this.deps.settings()
@@ -1008,7 +1079,8 @@ export class Orchestrator {
       file: bin,
       args: invocation.args,
       cwd: workdir,
-      env: { ...invocation.envDefaults, ...env, ...invocation.env },
+      // The run's id marks the CLI as a panelist, which may not use agent access itself.
+      env: { ...invocation.envDefaults, ...env, ...invocation.env, [PANEL_RUN_ENV]: state.run.id },
       stdin: invocation.stdin,
       timeoutMs,
       onStdout: (chunk) => {
@@ -1161,7 +1233,7 @@ export class Orchestrator {
       fail(`Couldn't prepare ${driver.name}: ${(err as Error).message}`)
       return { ok: false }
     }
-    const env = terminalEnv({ ...spec.envDefaults?.(ctx), ...baseEnv, ...spec.env?.(ctx) })
+    const env = terminalEnv({ ...spec.envDefaults?.(ctx), ...baseEnv, ...spec.env?.(ctx), [PANEL_RUN_ENV]: state.run.id })
     const terminals = this.deps.terminals
     const reader = spec.reader(ctx, Date.now(), env)
 
