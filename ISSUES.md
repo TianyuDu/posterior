@@ -533,3 +533,7 @@ The owner asked for a way to kill all the agents running in a discussion. The pl
 ## #131 Choose the rounds of discussion on a slider, up to 10 and beyond (in progress, 2026-12-20)
 
 The owner asked for the rounds of discussion as a slider from 1 to 10, with a 10+ setting where a longer discussion is typed in as a number. The plan replaces the chip's menu of none to 3 with a slider (off, 1 to 10, 10+) and a number field past 10, raises the most rounds a panel can be given, and keeps the administrator's prompt within its limits when a long discussion would not fit, by shortening the middle rounds.
+
+## #132 CI testing for the build (planned, 2026-12-20)
+
+The owner said the project needs CI testing for the build and asked for good practices. Recommended a staged plan that fits this repo: typecheck and build on a macOS runner for every push that touches code, unit tests on the pure functions and the CLI output parsers with recorded fixtures, a smoke test of the packaged app, an end-to-end panel with stand-in CLIs, and no live model runs or secrets in CI. Nothing is built yet; waiting for the owner to choose where to start.
