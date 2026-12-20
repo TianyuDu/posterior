@@ -501,3 +501,7 @@ The owner asked whether Posterior has a remote-control feature. Answered: no; th
 ## #123 Let Claude Code drive the app through a programming interface (done, 2026-12-19)
 
 The owner asked whether Claude Code could remote-control Posterior, and whether the app needs a programming interface for agents. Answered: today Claude Code can only read the saved runs or drive a hidden test copy over the DevTools protocol, so an opt-in agent interface is worth building: the open app would offer a safe part of its own operations (start a panel, follow up, stop, read runs) on a Unix socket in its data folder, a small script shipped with the app would give Claude Code an MCP server and a CLI, and Claude Code's Remote Control would be the remote part. Panels started by an agent would run in the background without Kimi, one at a time, never type into a terminal and be marked in the window; no code change yet, and the owner was asked whether to build it.
+
+## #124 An agent interface, so Claude Code can run panels (in progress, 2026-12-19)
+
+The owner asked to build v1 of the agent interface from #123, with the defaults proposed there: panels an agent starts run in the background without Kimi (an exception to terminals first that the owner approved), the bridge reports an error when the app isn't open, and agents may start 10 panels a day. When Settings allows it, the open app serves its operations on a socket in its data folder, and a script shipped with the app gives Claude Code an MCP server and a command line.
