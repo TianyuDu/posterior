@@ -19,11 +19,15 @@ import {
   MessagesSquare,
   Paperclip,
   SquareTerminal,
+  Gauge,
   Users,
   X,
   Zap
 } from 'lucide-react'
 import {
+  ALL_EFFORTS,
+  allEffortName,
+  effortGiven,
   roundsOf,
   roundView,
   runStatus,
@@ -43,7 +47,7 @@ import { AGENT_META, api, errorMessage, fileSize, seatInfo, timeAgo, useNow } fr
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
 import { DiscussChip } from './DiscussChip'
-import { LowEffortChip } from './LowEffortChip'
+import { EffortChip } from './EffortChip'
 import { usageDetails, usageLabel } from './Usage'
 
 interface Props {
@@ -84,10 +88,11 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
   const [headError, setHeadError] = useState<string | null>(null)
   useEffect(() => setHeadError(null), [run.id])
 
-  // A model in some round ran at its lowest effort: low effort was on.
-  const developerMode = roundsOf(run).some(
-    (r) => stagesOf(r).some((stage) => Object.values(stage.agents).some((a) => a?.developerMode)) || !!r.admin?.developerMode
+  // The efforts given to every model in some round (low effort, high effort...), in the menu's order.
+  const given = new Set(
+    roundsOf(run).flatMap((r) => [...stagesOf(r).flatMap((stage) => Object.values(stage.agents)), r.admin].map(effortGiven))
   )
+  const efforts = ALL_EFFORTS.filter((level) => level && given.has(level))
   const attached = run.files ?? []
   const showAttached = () => {
     setHeadError(null)
@@ -166,15 +171,20 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
               Started by an agent
             </span>
           )}
-          {developerMode && (
+          {efforts.map((level) => (
             <span
-              className="meta-chip low-effort-meta"
-              title="Low effort was on: models ran at their lowest thinking effort, so these answers are shallower than usual. Each model's chip shows the effort it ran with."
+              key={level}
+              className={`meta-chip ${level === 'low' ? 'low-effort-meta' : ''}`}
+              title={
+                level === 'low'
+                  ? "Low effort was on: models ran at their lowest thinking effort, so these answers are shallower than usual. Each model's chip shows the effort it ran with."
+                  : `${allEffortName(level)} was on: models ran at ${level === 'highest' ? 'the highest effort each takes' : `${level} effort, or the nearest level each takes`}, whatever their seats said. Each model's chip shows the effort it ran with.`
+              }
             >
-              <Zap size={12} />
-              Low effort
+              {level === 'low' ? <Zap size={12} /> : <Gauge size={12} />}
+              {allEffortName(level)}
             </span>
-          )}
+          ))}
           <span className="meta-chip">{timeAgo(run.createdAt, Date.now())}</span>
         </div>
       </header>
@@ -620,7 +630,7 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
             {hearAll ? 'Panelists hear each other' : 'Each hears only itself'}
           </button>
           <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
-          <LowEffortChip settings={settings} onSettingsChange={onSettingsChange} />
+          <EffortChip settings={settings} onSettingsChange={onSettingsChange} />
           <span className="followup-chair" title="The administrator of the last round chairs the follow-up: it reads the new answers without knowing which model wrote which, and sums them up">
             <ClipboardList size={13} />
             {chair} sums up

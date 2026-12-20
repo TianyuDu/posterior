@@ -514,6 +514,6 @@ The owner asked to restart their open copy so it has Settings → Agent access f
 
 The owner asked where the earlier conversation about multiple rounds of panel discussion is. Pointed them to the Claude Code session "Expert panel discussion feature" (16–18 December), where the discussion was designed, built and checked (#119) and the question of how many rounds to allow was answered (#121); the design is also written down in #119 and #121 here, in the handoff note's state section and its "Second round" idea, and in the README's Discuss step. No code change.
 
-## #127 One effort level for every model at once (in progress, 2026-12-20)
+## #127 One effort level for every model at once (done, 2026-12-20)
 
-The owner asked whether there is a direct switch for a fast mode, where they pick one effort level and every model takes it. Low effort (#105, #113) only switches every model to its lowest effort; the plan is to turn its chip into a short menu of levels (each seat's own, low, medium, high, highest), applied to every model, the administrator included, whenever a CLI starts, each model taking the nearest level it has.
+The owner asked whether there is a direct switch for a fast mode, where they pick one effort level and every model takes it. The Low effort chip is now a menu in the question box and the follow-up box (and Settings → Effort for every model): each seat's own, or low, medium, high or the highest for every model, the administrator included, each model taking the nearest level it has; it applies whenever a CLI starts, low effort works as before, and the chip now shows in the download too. Checked offline and in a hidden copy with a stand-in Claude Code; no live model was run.

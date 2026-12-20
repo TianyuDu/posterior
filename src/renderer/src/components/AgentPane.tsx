@@ -14,7 +14,7 @@ import {
   TriangleExclamationPoint,
   Wrench
 } from 'lucide-react'
-import type { ActivityKind, Run } from '../../../shared/types'
+import { effortGivenNote, type ActivityKind, type Run } from '../../../shared/types'
 import { changedAnswer } from '../../../shared/discussion'
 import { api, elapsed, errorMessage, seatInfo, useStickToBottom } from '../lib'
 import { Markdown } from './Markdown'
@@ -31,7 +31,7 @@ const ACTIVITY_ICON: Record<ActivityKind, typeof Search> = {
 }
 
 /** The title of a model chip whose effort the Low effort switch set. */
-const LOW_EFFORT_NOTE = 'Model and effort. Low effort was on, so this model ran at its lowest effort, whatever its seat said.'
+const effortNote = (agent: Parameters<typeof effortGivenNote>[0]) => ['Model and effort.', effortGivenNote(agent)].filter(Boolean).join(' ')
 
 const ACTIVITY_NOUN: Record<ActivityKind, [string, string]> = {
   search: ['search', 'searches'],
@@ -173,7 +173,7 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
           {meta.detail && (
-            <span className="chip mono" title={agent.developerMode ? LOW_EFFORT_NOTE : 'Model and effort'}>
+            <span className="chip mono" title={effortNote(agent)}>
               {meta.detail}
             </span>
           )}
@@ -295,7 +295,7 @@ function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle 
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
           {(meta.detail || agent.model) && (
-            <span className="chip mono" title={agent.developerMode ? LOW_EFFORT_NOTE : 'Model and effort'}>
+            <span className="chip mono" title={effortNote(agent)}>
               {meta.detail || agent.model}
             </span>
           )}

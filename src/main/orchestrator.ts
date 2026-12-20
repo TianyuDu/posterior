@@ -8,7 +8,7 @@ import {
   effortsFor,
   finalAnswers,
   hasAnswer,
-  lowestEffort,
+  effortAt,
   roundOf,
   roundsOf,
   runStatus,
@@ -925,23 +925,28 @@ export class Orchestrator {
   }
 
   /**
-   * The effort a CLI runs with, recorded on its run: the one its seat chose or, with low effort
-   * on (`Settings.developerMode`), the lowest its model takes ("low" where it takes it), so a test
-   * doesn't wait on long thinking. Decided each time a CLI starts, so it holds for follow-ups and
-   * re-runs too.
+   * The effort a CLI runs with, recorded on its run: the one its seat chose or, with one effort for
+   * every model (`Settings.allEffort`), that level as its model takes it (`effortAt`): the lowest, so a
+   * test doesn't wait on long thinking (low effort), medium, high or the highest. Decided each time a
+   * CLI starts, so it holds for follow-ups, rounds of discussion and re-runs too.
    */
   private async effortFor(target: AgentRun, agent: AgentId, model: string, chosen: string): Promise<string> {
     let effort = chosen
-    if (this.deps.settings().developerMode) {
+    const level = this.deps.settings().allEffort
+    if (level) {
       let info: AgentInfo | undefined
       try {
         info = (await this.deps.catalog()).find((a) => a.id === agent)
       } catch (err) {
-        console.error('Could not read the agents for low effort', err)
+        console.error('Could not read the agents for the effort of every model', err)
       }
-      effort = lowestEffort(effortsFor(info, model))
-      target.developerMode = true
+      effort = effortAt(effortsFor(info, model), level)
+      target.allEffort = level
+      // Copies from before #127 know low effort only as this.
+      if (level === 'low') target.developerMode = true
+      else delete target.developerMode
     } else {
+      delete target.allEffort
       delete target.developerMode
     }
     target.effort = effort

@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Check, Copy, FolderOpen, X } from 'lucide-react'
-import type { AgentAccessStatus, AgentId, AgentInfo, AgentSettings, Settings } from '../../../shared/types'
+import type { AgentAccessStatus, AgentId, AgentInfo, AgentSettings, AllEffort, Settings } from '../../../shared/types'
 import { AGENT_META, api, errorMessage } from '../lib'
 
 interface Props {
@@ -340,23 +340,30 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
             )}
           </div>
 
-          <h3 className="section-title">Developer</h3>
+          <h3 className="section-title">Effort for every model</h3>
           <p className="muted small">
-            For trying out Posterior itself. With low effort on, every model, the administrator included, runs at its
-            lowest thinking effort (low, where the model offers it), whatever its seat says, so a panel answers
-            quickly. It holds for follow-ups and for running the administrator again. The answers are shallower, so turn
-            it off for real questions. Each model&rsquo;s chip shows the effort it ran with. The <strong>Low effort</strong>{' '}
-            chip in the question box and the follow-up box switches it too: it is always there when Posterior runs from
-            source, and in the download it shows while low effort is on.
+            Give every model, the administrator included, one thinking effort, whatever its seat says: low, for trying out
+            Posterior itself, so a panel answers quickly (the answers are shallower), or medium, high or the highest. A model
+            that doesn&rsquo;t take that level runs at the nearest one it takes. It applies each time a model starts, so it
+            holds for follow-ups, rounds of discussion and running the administrator again, and each model&rsquo;s chip shows
+            the effort it ran with. The effort chip in the question box and the follow-up box sets it too.
           </p>
-          <div className="reports-settings">
-            <label className="check-inline">
-              <input
-                type="checkbox"
-                checked={draft.developerMode}
-                onChange={(e) => setDraft((d) => ({ ...d, developerMode: e.target.checked }))}
-              />
-              Low effort: run every model at its lowest effort
+          <div className="panel-settings">
+            <label>
+              <span>Every model runs at</span>
+              <select
+                value={draft.allEffort}
+                onChange={(e) => {
+                  const allEffort = e.target.value as AllEffort
+                  setDraft((d) => ({ ...d, allEffort, developerMode: allEffort === 'low' }))
+                }}
+              >
+                <option value="">its seat&rsquo;s own effort</option>
+                <option value="low">low effort (the lowest it takes)</option>
+                <option value="medium">medium effort</option>
+                <option value="high">high effort</option>
+                <option value="highest">the highest effort it takes</option>
+              </select>
             </label>
           </div>
           {error && <div className="error-box">{error}</div>}

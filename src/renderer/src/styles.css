@@ -1902,8 +1902,8 @@ kbd {
 }
 
 /* Low effort is on, or a panel ran with it: a state to notice, so in amber. */
-.toggle-chip.low-effort-chip.on,
-.toggle-chip.low-effort-chip.on:hover,
+.toggle-chip.effort-chip.low,
+.toggle-chip.effort-chip.low:hover,
 .low-effort-meta,
 .low-effort-meta svg {
   color: var(--warning);

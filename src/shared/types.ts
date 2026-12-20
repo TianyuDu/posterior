@@ -87,9 +87,13 @@ export interface Settings {
   /** A follow-up gives each panelist every panelist's earlier answers, not only its own. */
   hearEachOther: boolean
   /**
-   * Low effort (Settings → Developer), for quick tests of the app: every model, the administrator
-   * included, runs at its lowest thinking effort ("low" where it takes it), whatever its seat says.
-   * Stored under the name it had at first, developer mode.
+   * One effort for every model, the administrator included, whatever its seat says (#127): the lowest
+   * each takes (low effort, for quick tests), medium, high or the highest. '' = each seat's own.
+   */
+  allEffort: AllEffort
+  /**
+   * Low effort, as the setting was called and stored before #127: true exactly when `allEffort` is
+   * 'low'. Kept so a copy from before then that reads the same settings sees it.
    */
   developerMode: boolean
   /**
@@ -183,7 +187,12 @@ export interface AgentRun {
    * efforts were recorded, which ran with its seat's effort.
    */
   effort?: string
-  /** Low effort (`Settings.developerMode`) set `effort`: the model ran at its lowest, whatever its seat said. */
+  /**
+   * The effort every model was given (`Settings.allEffort`) set `effort`, whatever the seat said. Missing:
+   * the seat's own, or a run from before #127, where `developerMode` says low effort set it.
+   */
+  allEffort?: AllEffort
+  /** Low effort set `effort`: the model ran at its lowest. Still written with `allEffort` 'low', for older copies. */
   developerMode?: boolean
   /** Terminal mode: the live terminal showing this CLI. */
   terminal?: { id: string; alive: boolean } | null
@@ -603,6 +612,71 @@ export function effortsFor(agent: Pick<AgentInfo, 'models' | 'efforts'> | undefi
   if (known) return known.efforts
   if (!model) return agent.models.find((m) => m.isDefault)?.efforts ?? agent.efforts
   return agent.efforts
+}
+
+/**
+ * One effort for every model (`Settings.allEffort`): the lowest each takes ('low', the low effort of
+ * #105), 'medium', 'high' or the highest each takes. '' = each model runs at its seat's effort.
+ */
+export type AllEffort = '' | 'low' | 'medium' | 'high' | 'highest'
+export const ALL_EFFORTS: AllEffort[] = ['', 'low', 'medium', 'high', 'highest']
+
+/**
+ * The efforts the CLIs name, from the least thinking to the most. A level a CLI names that isn't here
+ * (Codex's "persistent") is never chosen for every model.
+ */
+const EFFORT_LADDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+
+/**
+ * The effort a model runs at when every model is given `level`, from the efforts its model takes:
+ * low as `lowestEffort` picks it; the highest it takes on the ladder; or medium or high where it takes
+ * that, otherwise the nearest level it takes on the ladder, the lower one on a tie (Kimi, which takes
+ * low, high and max, runs "medium" at low). '' when it takes none.
+ */
+export function effortAt(efforts: string[], level: AllEffort): string {
+  if (!level || efforts.length === 0) return ''
+  if (level === 'low') return lowestEffort(efforts)
+  const ranked = efforts.filter((e) => EFFORT_LADDER.includes(e)).sort((a, b) => EFFORT_LADDER.indexOf(a) - EFFORT_LADDER.indexOf(b))
+  if (ranked.length === 0) return lowestEffort(efforts)
+  if (level === 'highest') return ranked[ranked.length - 1]
+  if (ranked.includes(level)) return level
+  const want = EFFORT_LADDER.indexOf(level)
+  let best = ranked[0]
+  for (const effort of ranked) {
+    // Strictly nearer only: on a tie the lower one, met first, stays.
+    if (Math.abs(EFFORT_LADDER.indexOf(effort) - want) < Math.abs(EFFORT_LADDER.indexOf(best) - want)) best = effort
+  }
+  return best
+}
+
+/** The effort every model is given, from saved settings: `allEffort` where it is one, else low effort when the setting from before #127 is on. */
+export function allEffortOf(input: { allEffort?: unknown; developerMode?: unknown }): AllEffort {
+  if (typeof input.allEffort === 'string' && (ALL_EFFORTS as string[]).includes(input.allEffort)) return input.allEffort as AllEffort
+  return input.developerMode === true ? 'low' : ''
+}
+
+/** Which effort for every model set an agent's effort: '' when it ran at its seat's own. */
+export function effortGiven(agent: Pick<AgentRun, 'allEffort' | 'developerMode'> | null | undefined): AllEffort {
+  if (!agent) return ''
+  return agent.allEffort || (agent.developerMode ? 'low' : '')
+}
+
+/**
+ * Why an agent ran at the effort it did, when one effort was given to every model: for the tooltip of its
+ * model chip. '' when it ran at its seat's own.
+ */
+export function effortGivenNote(agent: Pick<AgentRun, 'allEffort' | 'developerMode'> | null | undefined, who = 'this model'): string {
+  const level = effortGiven(agent)
+  if (!level) return ''
+  if (level === 'low') return `Low effort was on, so ${who} ran at its lowest effort, whatever its seat said.`
+  return level === 'highest'
+    ? `Highest effort was on, so ${who} ran at the highest effort its model takes, whatever its seat said.`
+    : `${allEffortName(level)} was on, so ${who} ran at ${level} effort, or the nearest level its model takes, whatever its seat said.`
+}
+
+/** "Low effort", "Medium effort", "High effort", "Highest effort": an effort for every model, as the window names it. */
+export function allEffortName(level: AllEffort): string {
+  return level ? `${level[0].toUpperCase()}${level.slice(1)} effort` : 'Effort per seat'
 }
 
 /** The effort low effort runs a model at: "low" where it takes it, else the lowest it takes; '' when it takes none. */

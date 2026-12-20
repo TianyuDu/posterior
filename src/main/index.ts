@@ -24,6 +24,7 @@ import {
   type Settings,
   type StartRunInput,
   type UpdateCheck,
+  allEffortOf,
   runStatus,
   stageOf
 } from '../shared/types'
@@ -110,6 +111,7 @@ function defaultSettings(): Settings {
     reportsFolder: '',
     checkForUpdates: true,
     hearEachOther: false,
+    allEffort: '',
     developerMode: false,
     discussRounds: 0,
     agentAccess: false,
@@ -131,6 +133,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     }
   }
   const timeout = Number(input.timeoutMinutes)
+  // An effort for every model; a settings file from before #127 says low effort as developerMode.
+  const allEffort = allEffortOf(input)
   return {
     agents,
     adminAgent: AGENT_IDS.includes(input.adminAgent as AgentId) ? (input.adminAgent as AgentId) : base.adminAgent,
@@ -142,7 +146,8 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     reportsFolder: reportsFolderOf(input.reportsFolder),
     checkForUpdates: typeof input.checkForUpdates === 'boolean' ? input.checkForUpdates : base.checkForUpdates,
     hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther,
-    developerMode: typeof input.developerMode === 'boolean' ? input.developerMode : base.developerMode,
+    allEffort,
+    developerMode: allEffort === 'low',
     discussRounds: assertDiscuss(input.discussRounds),
     agentAccess: typeof input.agentAccess === 'boolean' ? input.agentAccess : base.agentAccess,
     agentDailyLimit: Number.isFinite(Number(input.agentDailyLimit))

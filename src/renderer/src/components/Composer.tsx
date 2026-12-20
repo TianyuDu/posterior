@@ -3,7 +3,7 @@ import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe
 import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
 import { AGENT_META, api, errorMessage, fileSize } from '../lib'
 import { DiscussChip } from './DiscussChip'
-import { LowEffortChip } from './LowEffortChip'
+import { EffortChip } from './EffortChip'
 import { Logo } from './Logo'
 import { SeatMenu, modelLabel } from './SeatMenu'
 
@@ -411,7 +411,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
               {reports ? 'Reports on' : 'Reports off'}
             </button>
             <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
-            <LowEffortChip settings={settings} onSettingsChange={onSettingsChange} />
+            <EffortChip settings={settings} onSettingsChange={onSettingsChange} />
             <div className="seat-wrap">
               <button
                 className={`admin-chip ${adminOk ? '' : 'unavailable'}`}

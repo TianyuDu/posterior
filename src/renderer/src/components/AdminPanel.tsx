@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CircleStop, ClipboardList, Hand, Lightbulb, RefreshCw, Split, Sparkles, SquareTerminal } from 'lucide-react'
-import { finalAnswers, seatDetail, stagesOf, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
+import { effortGivenNote, finalAnswers, seatDetail, stagesOf, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
 import { AGENT_META, api, deanonymize, elapsed, errorMessage, seatInfo } from '../lib'
 import { Consensus } from './Consensus'
 import { Estimates } from './Estimates'
@@ -101,7 +101,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
             >
               <span className="agent-dot" /> {meta.name}
               {adminDetail && (
-                <span className="mono" title={admin?.developerMode ? 'Low effort was on, so the administrator ran at its lowest effort' : undefined}>
+                <span className="mono" title={effortGivenNote(admin, 'the administrator') || undefined}>
                   {adminDetail}
                 </span>
               )}
