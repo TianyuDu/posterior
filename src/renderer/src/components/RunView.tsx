@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Globe,
   Hand,
+  LayoutGrid,
   LoaderCircle,
   MessagesSquare,
   Paperclip,
@@ -47,6 +48,7 @@ import { AGENT_META, api, errorMessage, fileSize, givenEffort, givenEffortNote, 
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
 import { DiscussChip } from './DiscussChip'
+import { DiscussionChat } from './DiscussionChat'
 import { EffortChip } from './EffortChip'
 import { SeatDetail } from './SeatMenu'
 import { usageDetails, usageLabel } from './Usage'
@@ -112,8 +114,24 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
       ? [{ key: adminId(round), name: 'The administrator', what: view.admin.attention }]
       : [])
   ])
-  const showPane = (elementId: string) =>
-    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // How a round with a discussion is shown (#133): as a group chat, or as panes. Remembered on this Mac.
+  const [discussionView, setDiscussionView] = useState<DiscussionView>(() =>
+    localStorage.getItem(VIEW_KEY) === 'panes' ? 'panes' : 'chat'
+  )
+  const chooseView = (next: DiscussionView) => {
+    setDiscussionView(next)
+    localStorage.setItem(VIEW_KEY, next)
+  }
+  // A pane that a chat hides comes into view with the panes: an agent that waits for you is answered in its terminal.
+  const showPane = (elementId?: string) => {
+    const scroll = () => elementId && document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (!elementId || !document.getElementById(elementId)) {
+      chooseView('panes')
+      setTimeout(scroll, 120)
+    } else {
+      scroll()
+    }
+  }
 
   // A follow-up just asked: its question comes into view. Opening another panel scrolls nothing.
   const seen = useRef({ id: run.id, rounds: views.length })
@@ -216,6 +234,9 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
           followUp={round === 0 ? null : run.followUps![round - 1]}
           agents={agents}
           now={now}
+          view={discussionView}
+          onView={chooseView}
+          onShowPanes={showPane}
         />
       ))}
 
@@ -223,6 +244,10 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
     </div>
   )
 }
+
+/** How a round with a discussion is shown: as a group chat, or as a pane per agent and stage. */
+type DiscussionView = 'chat' | 'panes'
+const VIEW_KEY = 'consensus.discussionView'
 
 interface RoundProps {
   /** The run as this round sees it (roundView). */
@@ -232,13 +257,16 @@ interface RoundProps {
   followUp: FollowUp | null
   agents: AgentInfo[]
   now: number
+  view: DiscussionView
+  onView(view: DiscussionView): void
+  onShowPanes(elementId?: string): void
 }
 
 /**
  * One round: a follow-up's question, then the panes of the seats asked, then each round of their
  * discussion, if they had one, then the administrator's report.
  */
-function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
+function RoundSection({ run, round, followUp, agents, now, view, onView, onShowPanes }: RoundProps) {
   const live = runStatus(run) === 'running'
   const stages = stagesOf(run)
   const held = stages.length - 1
@@ -248,23 +276,56 @@ function RoundSection({ run, round, followUp, agents, now }: RoundProps) {
   const openTerminals = terminalMode
     ? [...stages.flatMap((stage) => stage.panel.map((id) => stage.agents[id])), run.admin].filter((a) => a?.terminal?.alive).length
     : 0
+  // A round with a discussion can be read as a group chat (#133).
+  const discussed = (run.discuss ?? 0) > 0 || held > 0
+  const chat = discussed && view === 'chat'
   return (
     <>
       {followUp && <FollowUpHead run={run} round={round} followUp={followUp} />}
-      {stages.map((_, turn) => (
-        <StageSection
-          key={turn}
-          run={stageView(run, turn)}
-          round={round}
-          turn={turn}
-          rounds={Math.max(held, run.discuss ?? 0)}
-          over={turn < held || !live}
-          live={live}
-          openTerminals={turn === held ? openTerminals : 0}
-          now={now}
-        />
-      ))}
-      {run.discussionEnd && <p className="discussion-end">{discussionEndNote(run.discussionEnd, held)}</p>}
+      {discussed && (
+        <div className="view-switch">
+          {chat && <h2>Discussion</h2>}
+          <div className="segmented compact" role="tablist" aria-label="How to show the panel and its discussion">
+            <button role="tab" aria-selected={chat} className={chat ? 'on' : ''} onClick={() => onView('chat')} title="Read the answers and the discussion as a group chat">
+              <MessagesSquare size={13} /> Chat
+            </button>
+            <button role="tab" aria-selected={!chat} className={!chat ? 'on' : ''} onClick={() => onView('panes')} title="A pane per agent for each round, with its terminal">
+              <LayoutGrid size={13} /> Panes
+            </button>
+          </div>
+          <span className="spacer" />
+          {chat && openTerminals > 0 && !live && (
+            <button
+              className="btn ghost small"
+              title="End the agents' sessions. Their answers stay here, and each conversation can be reopened."
+              onClick={() => void api.endSessions(run.id)}
+            >
+              <X size={13} />
+              Close {openTerminals} terminal{openTerminals === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+      )}
+      {chat ? (
+        <DiscussionChat run={run} round={round} now={now} onShowPanes={onShowPanes} />
+      ) : (
+        <>
+          {stages.map((_, turn) => (
+            <StageSection
+              key={turn}
+              run={stageView(run, turn)}
+              round={round}
+              turn={turn}
+              rounds={Math.max(held, run.discuss ?? 0)}
+              over={turn < held || !live}
+              live={live}
+              openTerminals={turn === held ? openTerminals : 0}
+              now={now}
+            />
+          ))}
+          {run.discussionEnd && <p className="discussion-end">{discussionEndNote(run.discussionEnd, held)}</p>}
+        </>
+      )}
       <AdminPanel run={run} round={round} agents={agents} now={now} />
     </>
   )

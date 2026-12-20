@@ -2128,6 +2128,277 @@ kbd {
   color: var(--text-3);
 }
 
+/* Chat or panes, for a round with a discussion (#133). */
+.view-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  margin: 0 2px 10px;
+}
+
+.view-switch h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.view-switch .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* The discussion as a group chat: a frosted sheet, like the panes, with a message per answer and
+   reply, round by round. Everyone speaks from the left, as in a team chat; the avatar carries the
+   agent's colour and the panelist's letter, the text stays in the text inks. */
+.chat {
+  position: relative;
+  margin-bottom: 18px;
+  padding: 14px 22px 18px;
+  border-radius: var(--radius-l);
+  background: var(--sheet);
+  box-shadow: var(--rim), var(--edge), var(--shadow);
+  user-select: text;
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.chat-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 6px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.chat-divider::before,
+.chat-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.chat-divider-name {
+  color: var(--text-2);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.chat-message {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: var(--radius);
+}
+
+.chat-message:hover {
+  background: var(--hover);
+}
+
+.chat-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--agent);
+  color: #fff;
+  font: 600 12px var(--mono);
+}
+
+.chat-message.live .chat-avatar {
+  animation: chat-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes chat-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.chat-main {
+  min-width: 0;
+  max-width: 82ch;
+}
+
+.chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 22px;
+}
+
+.chat-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.chat-detail {
+  padding: 1px 7px;
+  border-radius: var(--capsule);
+  background: var(--well);
+  color: var(--text-2);
+  font: 10.5px var(--mono);
+}
+
+.chat-label {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.chat-time {
+  color: var(--text-3);
+  font: 11px var(--mono);
+}
+
+.chat-stop {
+  margin-left: auto;
+}
+
+.chat-body {
+  margin-top: 3px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.chat-body .md > :first-child {
+  margin-top: 0;
+}
+
+.chat-body .md > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 8px 2px 4px;
+  border: none;
+  border-radius: var(--capsule);
+  background: none;
+  color: var(--text-2);
+  font: 500 12px var(--font);
+}
+
+.chat-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chat-more-note {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.chat-revised {
+  margin-top: 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.chat-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.chat-dots {
+  display: inline-flex;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--well);
+}
+
+.chat-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: chat-dot 1.2s ease-in-out infinite;
+}
+
+.chat-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.chat-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes chat-dot {
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.chat-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12.5px;
+}
+
+.chat-quiet {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.chat-failed {
+  color: var(--danger);
+}
+
+.chat-system {
+  margin: 14px 8px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+}
+
+.chat-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-3);
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-message.live .chat-avatar,
+  .chat-dots span {
+    animation: none;
+  }
+}
+
 /* Why the discussion stopped before the rounds asked for. */
 .discussion-end {
   margin: 14px 2px 0;
