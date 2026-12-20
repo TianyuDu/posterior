@@ -518,6 +518,6 @@ The owner asked where the earlier conversation about multiple rounds of panel di
 
 The owner asked whether there is a direct switch for a fast mode, where they pick one effort level and every model takes it. The Low effort chip is now a menu in the question box and the follow-up box (and Settings → Effort for every model): each seat's own, or low, medium, high or the highest for every model, the administrator included, each model taking the nearest level it has; it applies whenever a CLI starts, low effort works as before, and the chip now shows in the download too. Checked offline and in a hidden copy with a stand-in Claude Code; no live model was run.
 
-## #128 Restart the owner's app with the effort menu, and restart without asking (in progress, 2026-12-20)
+## #128 Restart the owner's app with the effort menu, and restart without asking (done, 2026-12-20)
 
-The owner asked to restart their open copy so it has the effort menu from #127, and said agents need not ask before restarting it, which replaces the "this once only" of #115. If no panel is at work in it, `main` is built in the checkout, the copy is quit and it is opened again on their own data.
+The owner asked to restart their open copy so it has the effort menu from #127, and said agents need not ask before restarting it, which replaces the "this once only" of #115. No agent was at work, no terminal was open and no run had been saved for about 52 hours, so `main` was built in the checkout, the copy was quit and it was opened again on their own data. The handoff note's rule 8 now says restarts need no asking, as long as no panel is at work.
