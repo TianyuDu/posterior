@@ -497,3 +497,7 @@ The owner asked how to control how many rounds of discussion are allowed. Answer
 ## #122 Whether the app has a remote-control feature (done, 2026-12-19)
 
 The owner asked whether Posterior has a remote-control feature. Answered: no; the app has no server of its own, so nothing on another device can reach it, and it is used only from its window on the Mac it runs on. The only handles from outside are for testing on that same Mac: the `--hidden`, `--user-data-dir` and `--update-feed` switches, and Electron's own `--remote-debugging-port` and `--inspect`, over which agents drive hidden test copies. No code change.
+
+## #123 Let Claude Code drive the app through a programming interface (done, 2026-12-19)
+
+The owner asked whether Claude Code could remote-control Posterior, and whether the app needs a programming interface for agents. Answered: today Claude Code can only read the saved runs or drive a hidden test copy over the DevTools protocol, so an opt-in agent interface is worth building: the open app would offer a safe part of its own operations (start a panel, follow up, stop, read runs) on a Unix socket in its data folder, a small script shipped with the app would give Claude Code an MCP server and a CLI, and Claude Code's Remote Control would be the remote part. Panels started by an agent would run in the background without Kimi, one at a time, never type into a terminal and be marked in the window; no code change yet, and the owner was asked whether to build it.
