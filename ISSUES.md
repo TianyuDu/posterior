@@ -509,3 +509,7 @@ The owner asked to build v1 of the agent interface from #123, with the defaults 
 ## #125 Restart the owner's app with agent access (done, 2026-12-20)
 
 The owner asked to restart their open copy so it has Settings → Agent access from #124, which their copy, opened again for #120, predates. No agent was at work, no terminal was open and no run had been saved for about 50 hours, so `main` was built in the checkout, the old copy was quit and it was opened again on their own data. Agent access stays off until it is turned on in Settings.
+
+## #126 Where the multi-round discussion was talked over (done, 2026-12-20)
+
+The owner asked where the earlier conversation about multiple rounds of panel discussion is. Pointed them to the Claude Code session "Expert panel discussion feature" (16–18 December), where the discussion was designed, built and checked (#119) and the question of how many rounds to allow was answered (#121); the design is also written down in #119 and #121 here, in the handoff note's state section and its "Second round" idea, and in the README's Discuss step. No code change.
