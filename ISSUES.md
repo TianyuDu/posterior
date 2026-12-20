@@ -521,3 +521,15 @@ The owner asked whether there is a direct switch for a fast mode, where they pic
 ## #128 Restart the owner's app with the effort menu, and restart without asking (done, 2026-12-20)
 
 The owner asked to restart their open copy so it has the effort menu from #127, and said agents need not ask before restarting it, which replaces the "this once only" of #115. No agent was at work, no terminal was open and no run had been saved for about 52 hours, so `main` was built in the checkout, the copy was quit and it was opened again on their own data. The handoff note's rule 8 now says restarts need no asking, as long as no panel is at work.
+
+## #129 Seat cards show the effort every model is given (in progress, 2026-12-20)
+
+Looking at the question box with Low effort on, the owner pointed out that the seat cards still showed each seat's own effort (Fable · max, Codex · ultra): when the effort for every model is set from the top, the cards should show it too. The plan is for the seat cards, the administrator's card and the follow-up box's cards to show the effort each model will run at, with the seat's own effort struck through beside it.
+
+## #130 Stop every running agent of a panel at once (in progress, 2026-12-20)
+
+The owner asked for a way to kill all the agents running in a discussion. The plan is a Stop all button while a panel is at work: it stops every panelist still answering or replying, in any round of discussion, and the administrator, and starts nothing new (no further round, no summary); Run again can still sum up what is there.
+
+## #131 Choose the rounds of discussion on a slider, up to 10 and beyond (in progress, 2026-12-20)
+
+The owner asked for the rounds of discussion as a slider from 1 to 10, with a 10+ setting where a longer discussion is typed in as a number. The plan replaces the chip's menu of none to 3 with a slider (off, 1 to 10, 10+) and a number field past 10, raises the most rounds a panel can be given, and keeps the administrator's prompt within its limits when a long discussion would not fit, by shortening the middle rounds.
