@@ -1,6 +1,6 @@
-# Installs from the lockfile, then typechecks and builds the app, on every push
-# to main and every pull request that touches more than notes and docs.
-# Stage 1 of the CI plan in ISSUES.md (#132, #134).
+# Installs from the lockfile, then typechecks, tests and builds the app, on
+# every push to main and every pull request that touches more than notes and
+# docs. Stages 1 and 2 of the CI plan in ISSUES.md (#132, #134, #137).
 name: CI
 
 on:
@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   build:
-    name: Typecheck and build (Node ${{ matrix.node }})
+    name: Check and build (Node ${{ matrix.node }})
     # Apple Silicon, like the download. node-pty's prebuilt binaries and
     # electron-builder's Mac target both need macOS.
     runs-on: macos-latest
@@ -40,9 +40,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Node the README promises (Electron's and Vite's minimum),
-        # and the one the app is developed on.
-        node: ['22.12.0', '26']
+        include:
+          # The oldest Node the README promises for building (Electron's and
+          # Vite's minimum). The tests need Node 22.18 or later (type stripping
+          # and module.registerHooks), so this one typechecks and builds only.
+          - node: '22.12.0'
+            check: typecheck
+          # The Node the app is developed on: everything `npm run check` runs.
+          - node: '26'
+            check: check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,8 +69,8 @@ jobs:
 
       - run: npm ci
 
-      # The same command agents run before they commit: the typecheck and the
-      # public-repo scan.
-      - run: npm run check
+      # On Node 26 the same command agents run before they commit: the
+      # typecheck, the public-repo scan and the unit tests.
+      - run: npm run ${{ matrix.check }}
 
       - run: npm run build

@@ -13,8 +13,9 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "check": "npm run typecheck && npm run check:public",
+    "check": "npm run typecheck && npm run check:public && npm test",
     "check:public": "node scripts/check-public.cjs",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./test/register.mjs --test \"test/**/*.test.ts\"",
     "icon": "electron scripts/make-icon.cjs",
     "package": "electron-vite build && electron-builder --mac --dir",
     "dist": "electron-vite build && electron-builder --mac"
