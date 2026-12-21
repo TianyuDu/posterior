@@ -541,3 +541,7 @@ The owner said the project needs CI testing for the build and asked for good pra
 ## #133 A group-chat view of the discussion (done, 2026-12-20)
 
 Watching a panel of seven in its second round of discussion, the owner asked for a view of the discussion itself, like a group chat. A round with a discussion now opens as a chat: the opening answers and every reply as messages, round by round in the order they came in, each with its model, letter and time, the reply's response to the others in full with "Panelist B" named by its model, whether it changed its answer, its revised answer folded away, and those still replying shown as typing, with a stop button. A Chat / Panes switch, remembered on the Mac, goes back to the panes, which an agent waiting for you also opens; Copy conversation copies the thread. Checked in a hidden copy with a stand-in Gemini CLI.
+
+## #134 CI stage 1: typecheck and build on every push, and a public-repo check (in progress, 2026-12-20)
+
+The owner chose to start #132 with its first stage. The plan is a GitHub Actions workflow that installs from the lockfile and typechecks and builds the app on an Apple Silicon macOS runner whenever a push touches code, a second quick workflow on every push that fails if a file holds an email address or a local path (rule 6 of the handoff note), and one `npm run check` command that agents run before committing, the same one CI runs.
