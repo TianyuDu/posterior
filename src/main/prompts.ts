@@ -1,5 +1,5 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
-import { changedAnswer } from '../shared/discussion'
+import { changedAnswer, splitReply } from '../shared/discussion'
 import type { AdminReport, ConsensusPoint, ConsensusRating, DiscussionEnd, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
 
 /**
@@ -142,6 +142,15 @@ export interface DiscussionAnswer {
  * (transcripts.ts), differ from seat to seat and from round to round. The reply ends with a line
  * saying whether the answer changed, which the app reads (src/shared/discussion.ts) to end a
  * discussion that has settled.
+ *
+ * Two things in it come from the first long discussion run with real models (#136): seven panelists,
+ * three rounds, every reply saying its answer had changed, most of them in the last round with their
+ * ranking as it was, and every answer about a fifth longer each round. So "changed" is spelled out as a
+ * change to what the panelist concludes, and the revised answer is held to the length of the opening
+ * answer (`keep`, from `lengthToKeep`): a range, and said of the revised answer by itself. Given a
+ * length without that, GPT-6.2-Sol fitted its whole reply into it from the second round on, which cut
+ * its answer to 0.57 of what it was; asked to make room for each point added, models cut too. The
+ * answers a panelist reads are kept within `DISCUSSION_ANSWERS_BUDGET` (`answersAtLength`).
  */
 export function discussionPrompt(
   question: string,
@@ -149,7 +158,16 @@ export function discussionPrompt(
   turn: number,
   rounds: number,
   answers: DiscussionAnswer[],
-  options: { research: boolean; askForRanking: boolean; inFolder?: boolean; files?: string[]; earlier?: HeardRound[]; hearing?: Hearing }
+  options: {
+    research: boolean
+    askForRanking: boolean
+    inFolder?: boolean
+    files?: string[]
+    earlier?: HeardRound[]
+    hearing?: Hearing
+    /** The length to hold the revised answer to, as `lengthToKeep` gives it for this panelist's opening answer. */
+    keep?: string
+  }
 ): string {
   const earlier = options.earlier ?? []
   const before =
@@ -164,18 +182,20 @@ export function discussionPrompt(
 ${earlierRounds(earlier, options.hearing ?? 'own')}
 
 `
+  const fitted = answersAtLength(answers, DISCUSSION_ANSWERS_BUDGET)
   const blocks = answers
-    .map((answer) => `<answer from="Panelist ${answer.label}${answer.own ? ', you' : ''}">\n${answer.text.trim()}\n</answer>`)
+    .map((answer, i) => `<answer from="Panelist ${answer.label}${answer.own ? ', you' : ''}">\n${fitted.texts[i]}\n</answer>`)
     .join('\n')
+  const length = options.keep ? `as long as your first answer was: ${options.keep}` : 'as long as your first answer was'
   // The letter to name in the example: another panelist's, not the reader's own.
   const example = answers.find((answer) => !answer.own)?.label ?? (label === 'A' ? 'B' : 'A')
   const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [])
   return `Panel discussion, round ${turn} of ${rounds}. You are Panelist ${label}. The question: ${question.trim()}
 
-You are one of ${answers.length} experts on a panel answering this question; the panelists are known by letters only. ${before} Below is every panelist's latest answer, yours included.
+You are one of ${answers.length} experts on a panel answering this question; the panelists are known by letters only. ${before} Below is every panelist's latest answer, yours included.${fitted.note ? ` ${fitted.note}` : ''}
 
 Discuss them as a member of a panel of experts would:
-- Say where you agree and where you disagree with the others, and why. Refer to them by letter, as "Panelist ${example}".
+- Say where you agree and where you disagree with the others, and why. Refer to them by letter and always in full, as "Panelist ${example}", never by the letter alone.
 - Check their reasoning and your own for errors, gaps and claims without support.
 - Change your view where another panelist's argument convinces you, and say whose argument it was. Keep your view where you have good reason to, and give the reason. Do not agree only to agree, nor hold on only to be consistent.
 
@@ -187,10 +207,51 @@ ${question.trim()}
 ${blocks}
 </answers>
 
-Reply in two parts. Under the heading "## Discussion", give your response to the other panelists. Under the heading "## Revised answer", answer the question again in full, whether or not your answer changed, so that it can be read on its own without the rest of this discussion; keep the form and length of your answer above. End your reply with one line on its own: "Changed my answer: yes" if your answer changed in substance in this round, or "Changed my answer: no" if it did not.
+Reply in two parts. Under the heading "## Discussion", give your response to the other panelists. Under the heading "## Revised answer", answer the question again in full, whether or not your answer changed, so that it can be read on its own without the rest of this discussion. Keep the form of your answer above. The revised answer by itself, not counting your response to the other panelists, should be ${length}.
+
+End your reply with one line on its own, "Changed my answer: yes" or "Changed my answer: no". Say yes only if what you conclude changed in this round: your recommendation or verdict, your ranking (an item added, dropped or moved), or a number you gave. Say no if your conclusions stand and you only added detail, took up a supporting point or reworded.
 
 ---
 ${guidance.join('\n')}`
+}
+
+/**
+ * The most the answers in one discussion prompt may take, in bytes. A panel's latest replies are far
+ * below it: seven of them were 110 KB after three rounds. It is there for a long discussion whose
+ * answers keep growing all the same, since a terminal is given the prompt as one CLI argument (1 MB at
+ * most on macOS, with everything else on the command line) and the models' context is not endless.
+ */
+export const DISCUSSION_ANSWERS_BUDGET = 300_000
+
+/** A text cut to at most `max` bytes, at a line where it can, with a note that the rest is left out. */
+function cutToBytes(text: string, max: number): string {
+  const bytes = byteLength(text)
+  if (bytes <= max) return text
+  const note = '\n\n(The rest is left out for length.)'
+  let cut = text.slice(0, Math.max(0, Math.floor((text.length * Math.max(0, max - byteLength(note))) / bytes)))
+  const line = cut.lastIndexOf('\n')
+  if (line > cut.length * 0.7) cut = cut.slice(0, line)
+  return cut.trimEnd() + note
+}
+
+/**
+ * The answers one panelist reads in a round of discussion, within `budget` bytes. Whole while they fit.
+ * Past that, every other panelist's reply is given as its revised answer alone, without its response
+ * to the others; the reader's own reply stays whole. If that is still too long, each answer is cut to
+ * an equal share. `note` says what was done, for the prompt; '' when nothing was.
+ */
+export function answersAtLength(answers: DiscussionAnswer[], budget: number): { texts: string[]; note: string } {
+  const size = (texts: string[]) => texts.reduce((sum, text) => sum + byteLength(text), 0)
+  let texts = answers.map((answer) => answer.text.trim())
+  if (size(texts) <= budget) return { texts, note: '' }
+  texts = answers.map((answer, i) => (answer.own ? texts[i] : (splitReply(answer.text).revised ?? texts[i])))
+  let note = "For length, the other panelists' replies are given as their revised answers alone, without what they said to each other."
+  if (size(texts) > budget) {
+    const share = Math.floor(budget / Math.max(1, answers.length))
+    texts = texts.map((text) => cutToBytes(text, share))
+    note = `${note} Answers that were still too long are cut short.`
+  }
+  return { texts, note }
 }
 
 /** A discussion, as the administrator is given it: each round's replies by label, and how it ended. */

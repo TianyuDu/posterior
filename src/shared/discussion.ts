@@ -49,11 +49,18 @@ export interface ReplyParts {
   changed: boolean | null
 }
 
+/** A line that says nothing but whether the answer changed, however it is set off: "**Changed my answer:** no." */
+const CHANGED_LINE = /^[\s>*_`#-]*changed\s+my\s+answer\W{0,6}(?:yes|no)\b[\s.*_`]*$/i
+
 /** Split a discussion reply for reading: its response to the others, its revised answer, and whether it changed. */
 export function splitReply(text: string): ReplyParts {
   const changed = changedAnswer(text)
-  // The closing "Changed my answer" line is shown as a tag, not as text.
-  const lines = text.trim().split('\n')
+  // The "Changed my answer" line is shown as a tag, not as text: at the end, where it is asked for, and
+  // wherever else a model puts it by itself (some close their response to the others with it, #136).
+  const lines = text
+    .trim()
+    .split('\n')
+    .filter((line) => !CHANGED_LINE.test(line))
   while (lines.length > 0 && (!lines[lines.length - 1].trim() || /changed\s+my\s+answer/i.test(lines[lines.length - 1]))) lines.pop()
   const body = lines.join('\n')
   const at = body.search(/^#{1,6}\s*Revised answer\b/im)
@@ -64,24 +71,61 @@ export function splitReply(text: string): ReplyParts {
 
 /**
  * The start of a long answer, to show before "Show the whole answer": its first paragraphs up to about
- * `max` characters, or the first paragraph cut at a word when that alone is longer. `more`: something
- * was left out.
+ * `max` characters. When those stop well short of that, because the next paragraph is a long one (a
+ * heading followed by a list set without blank lines left only the heading, #136), the start of that
+ * paragraph comes too: its first lines, or its first words when even one line is too long. `more`:
+ * something was left out.
  */
 export function answerPreview(text: string, max = 700): { preview: string; more: boolean } {
   const whole = text.trim()
   if (whole.length <= max) return { preview: whole, more: false }
   const paragraphs = whole.split(/\n\s*\n/)
   let preview = ''
+  let taken = 0
   for (const paragraph of paragraphs) {
     const next = preview ? `${preview}\n\n${paragraph}` : paragraph
     if (next.length > max) break
     preview = next
+    taken++
   }
-  if (!preview) {
-    const cut = whole.slice(0, max)
-    preview = `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).trimEnd()} …`
+  if (preview.length < max * 0.5 && taken < paragraphs.length) {
+    const room = max - preview.length
+    const rest = paragraphs[taken]
+    let part = ''
+    for (const line of rest.split('\n')) {
+      const next = part ? `${part}\n${line}` : line
+      if (next.length > room) break
+      part = next
+    }
+    if (!part) {
+      const cut = rest.slice(0, room)
+      part = `${cut.slice(0, Math.max(cut.lastIndexOf(' '), room * 0.6)).trimEnd()} …`
+    }
+    preview = preview ? `${preview}\n\n${part}` : part
   }
   return { preview, more: true }
+}
+
+/**
+ * The length a panelist's answer is held to through a discussion (#136), from its opening answer, as its
+ * prompt says it: a range around that answer's length, "between about 450 and 600 words", or in
+ * characters for an answer written mostly in Chinese, Japanese or Korean, where spaces don't mark words.
+ * A range, with a floor, because a single figure made some models write far less than it said, and none
+ * made others write a fifth more each round. '' for no answer.
+ */
+export function lengthToKeep(text: string): string {
+  const whole = text.trim()
+  if (!whole) return ''
+  const round = (n: number) => (n < 300 ? Math.max(10, Math.round(n / 10) * 10) : n < 1500 ? Math.round(n / 50) * 50 : Math.round(n / 100) * 100)
+  const cjk = (whole.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) ?? []).length
+  const letters = whole.replace(/\s+/g, '').length
+  const inCharacters = cjk > letters * 0.3
+  const n = inCharacters ? letters : whole.split(/\s+/).filter(Boolean).length
+  const unit = inCharacters ? 'characters' : 'words'
+  const low = round(n * 0.9)
+  const high = round(n * 1.15)
+  const figure = (value: number) => value.toLocaleString('en-US')
+  return low === high ? `about ${figure(low)} ${unit}` : `between about ${figure(low)} and ${figure(high)} ${unit}`
 }
 
 /** "1,240 words" */

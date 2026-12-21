@@ -33,7 +33,7 @@ import {
   seatOf
 } from '../shared/types'
 import { PANEL_RUN_ENV } from '../shared/agentProtocol'
-import { changedAnswer } from '../shared/discussion'
+import { changedAnswer, lengthToKeep } from '../shared/discussion'
 import { quickRun } from '../shared/quickTest'
 import { randomUUID } from 'node:crypto'
 import {
@@ -738,7 +738,9 @@ export class Orchestrator {
       inFolder: !!run.folder,
       files: attachedPaths(run),
       earlier: round === 0 ? [] : this.heardRounds(run, seatId, round, hearing),
-      hearing
+      hearing,
+      // Its revised answers are held to the length of the answer it opened with (#136).
+      keep: lengthToKeep(r.agents[seatId]?.text ?? '')
     })
   }
 

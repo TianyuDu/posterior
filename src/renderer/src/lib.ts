@@ -58,10 +58,30 @@ export function seatInfo(run: Run, seatId: string): SeatInfo {
   return { seat, name: meta.name, detail, full: detail ? `${meta.name} (${detail})` : meta.name, color: meta.color }
 }
 
-/** The administrator only sees "Panelist A"; the user sees which model that was. */
+/**
+ * A seat's name in running text, as short as tells it apart on its panel (#136): its CLI's name when it
+ * is the panel's only seat of that CLI ("Gemini"); with its model where the CLI's seats run different
+ * models ("Claude Code (fable)"); else its whole name ("Claude Code (opus · high #2)"). The whole name
+ * at every mention ("Gemini (gemini-4-hydrogen · low)'s estimate") made replies and summaries hard to read.
+ */
+export function shortSeatName(run: Run, seatId: string): string {
+  const info = seatInfo(run, seatId)
+  const all = run.seats ? Object.keys(run.seats) : run.panel
+  const model = (id: string) => seatAsRan(run, id).model.replace(/^[\w.-]+\//, '')
+  const same = all.filter((id) => seatAsRan(run, id).agent === info.seat.agent)
+  if (same.length <= 1) return info.name
+  const mine = model(seatId)
+  return mine && same.filter((id) => model(id) === mine).length === 1 ? `${info.name} (${mine})` : info.full
+}
+
+/**
+ * The administrator and the panelists only see "Panelist A"; the user sees which model that was, by the
+ * shortest name that tells the seat apart (`shortSeatName`), since a summary or a reply names the
+ * panelists many times over. The whole name is on each pane, message, matrix column and share.
+ */
 export function deanonymize(text: string, run: Run): string {
   const labels = run.labels
-  const name = (label: string) => (labels[label] ? seatInfo(run, labels[label]).full : `Panelist ${label}`)
+  const name = (label: string) => (labels[label] ? shortSeatName(run, labels[label]) : `Panelist ${label}`)
   return (
     text
       // "Panelists A, B and C" -> "Claude Code, Codex and Gemini"
