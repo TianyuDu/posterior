@@ -557,3 +557,7 @@ The owner asked whether the app had been tested with some example discussions; u
 ## #137 CI stage 2: unit tests on the pure logic and the CLI output parsers (in progress, 2026-12-21)
 
 The owner asked for the second stage of #132. The plan is Node's built-in test runner with no new dependency, tests for the shared pure functions (shares of the consensus, pooled estimates, the consensus scale, costs, versions, effort levels) and for the report repair, the background-mode parsers and the session-file readers on small fixtures, run by `npm test`, inside `npm run check` and on every CI build.
+
+## #138 Start the new version, and whether it is published (done, 2026-12-21)
+
+The owner asked to start the new version, and then whether this version had been published. Their open copy already ran the newest build of `main`, started after #136 landed, but its window was off screen, so it was brought to the front without a restart. It is not published: the latest release is v0.1.0-alpha.5 of 16 December, and everything from #119 to #136 is on `main` only; the owner was asked whether to publish 0.1.0-alpha.6. No code change.
