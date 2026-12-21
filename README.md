@@ -101,6 +101,7 @@ With Node.js 22.12 or later:
 ```bash
 npm install
 npm run dev          # development, with hot reload
+npm run check        # typecheck and the public-repo scan, as CI runs them on every push
 ```
 
 Build the app:

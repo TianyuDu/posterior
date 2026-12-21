@@ -1,0 +1,31 @@
+# Fails when a file in the repository holds an email address or a local path:
+# the repository is public (rule 6 of agent_memory/2026-12-08-handoff.md).
+# Runs on every push, notes and docs included, since those are where a path
+# most often slips in. The CI workflow runs the same scan inside `npm run check`.
+name: Public repo check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  scan:
+    name: No email addresses or local paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Plain Node with no dependencies, so nothing is installed.
+      - run: node scripts/check-public.cjs
