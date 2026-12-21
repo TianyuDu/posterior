@@ -545,3 +545,7 @@ Watching a panel of seven in its second round of discussion, the owner asked for
 ## #134 CI stage 1: typecheck and build on every push, and a public-repo check (done, 2026-12-20)
 
 The owner chose to start #132 with its first stage. The CI workflow installs from the lockfile and runs `npm run check` and `npm run build` on an Apple Silicon macOS runner under Node 22.12 (the README's minimum) and 26, on every push to `main` or pull request that changes more than notes and docs; the Public repo check runs `scripts/check-public.cjs` on every push and fails on an email address, a local path or a link to one (rule 6). `npm run check`, the typecheck plus that scan, is now what CLAUDE.md asks agents to run before committing. The first run on GitHub passed in under a minute per job; no secret, sign-in or model call is involved.
+
+## #135 Quick test: every CLI's cheapest model at its lowest effort (in progress, 2026-12-20)
+
+The owner asked for a quick development toggle that runs the cheapest model of each provider at its lowest thinking effort, so the app can be tested and changed quickly. Being built: a Quick test chip in the question box and the follow-up box that, while it is on, runs every seat and the administrator on the cheapest model its CLI offers at that model's lowest effort, whatever the seat says, with the cards showing what will run.
