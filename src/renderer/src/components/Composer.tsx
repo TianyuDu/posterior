@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowUp, Brain, ChevronDown, ClipboardList, FileText, FolderOpen, Globe, Layers, LoaderCircle, Paperclip, Plus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { ATTACH_MAX_FILES, type AgentId, type AgentInfo, type FileChoice, type SeatSpec, type Settings, type StartRunInput } from '../../../shared/types'
-import { AGENT_META, api, errorMessage, fileSize, givenEffort, givenEffortNote } from '../lib'
+import { AGENT_META, api, errorMessage, fileSize, plannedNote, plannedSeat } from '../lib'
 import { DiscussChip } from './DiscussChip'
 import { EffortChip } from './EffortChip'
+import { QuickChip } from './QuickChip'
 import { Logo } from './Logo'
 import { SeatDetail, SeatMenu, modelLabel } from './SeatMenu'
 
@@ -215,13 +216,23 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
     }
   }
 
-  // A card shows the seat's model and effort; while one effort is given to every model, the effort it
-  // will run at, with its own struck through (#129).
-  const lowGiven = settings.allEffort === 'low'
-  const detailOf = (seat: SeatSpec) => (
-    <SeatDetail model={modelLabel(agentInfo(seat.agent), seat.model)} own={seat.effort} given={givenEffort(agents, settings, seat)} low={lowGiven} />
-  )
-  const noteOf = (seat: SeatSpec, who?: string) => givenEffortNote(settings, seat, givenEffort(agents, settings, seat), who)
+  // A card shows the seat's model and effort; while the settings decide what it runs (a quick test, or
+  // one effort for every model), what it will run, with its own struck through (#129, #135).
+  const quick = settings.quickTest
+  const lowGiven = quick || settings.allEffort === 'low'
+  const detailOf = (seat: SeatSpec) => {
+    const info = agentInfo(seat.agent)
+    const planned = plannedSeat(agents, settings, seat)
+    return (
+      <SeatDetail
+        model={modelLabel(info, seat.model)}
+        effort={seat.effort}
+        planned={planned && { model: modelLabel(info, planned.model), effort: planned.effort }}
+        low={lowGiven}
+      />
+    )
+  }
+  const noteOf = (seat: SeatSpec, who?: string) => plannedNote(agents, settings, seat, plannedSeat(agents, settings, seat), who)
   const unavailableReason = (a: AgentInfo | undefined, id: AgentId) =>
     !a?.installed
       ? `${a?.name ?? id} isn't installed (no "${a?.bin ?? id}" command found)`
@@ -311,6 +322,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                         onClose={() => setOpenMenu(null)}
                         defaultModel={(id) => settings.agents[id].model}
                         givenNote={given}
+                        givenModel={quick}
                         footer={
                           <>
                             <button
@@ -419,6 +431,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
             </button>
             <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
             <EffortChip settings={settings} onSettingsChange={onSettingsChange} />
+            <QuickChip settings={settings} onSettingsChange={onSettingsChange} />
             <div className="seat-wrap">
               <button
                 className={`admin-chip ${adminOk ? '' : 'unavailable'}`}
@@ -446,6 +459,7 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
                   pickAgent
                   defaultModel={(id) => settings.agents[id].model}
                   givenNote={noteOf(admin, 'the administrator')}
+                  givenModel={quick}
                 />
               )}
             </div>

@@ -25,9 +25,13 @@ const MEANING: Record<Exclude<AllEffort, ''>, string> = {
  * effort of #105, for quick tests of the app), medium, high or the highest for every model at once, the
  * administrator included. Low is amber, as low effort was: a state to notice, since the answers are
  * shallower.
+ *
+ * While a quick test is on (#135) it decides the effort, the lowest each model takes, so the chip says
+ * Low effort and can't be opened; the level chosen here comes back when the quick test is turned off.
  */
 export function EffortChip({ settings, onSettingsChange }: { settings: Settings; onSettingsChange(next: Settings): void }) {
-  const level = settings.allEffort
+  const quick = settings.quickTest
+  const level: AllEffort = quick ? 'low' : settings.allEffort
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -50,16 +54,22 @@ export function EffortChip({ settings, onSettingsChange }: { settings: Settings;
     setOpen(false)
     if (next !== level) onSettingsChange({ ...settings, allEffort: next, developerMode: next === 'low' })
   }
+  useEffect(() => {
+    if (quick) setOpen(false)
+  }, [quick])
 
   return (
     <div className="seat-wrap" ref={wrap}>
       <button
-        className={`toggle-chip effort-chip ${level ? 'on' : ''} ${level === 'low' ? 'low' : ''}`}
+        className={`toggle-chip effort-chip ${level ? 'on' : ''} ${level === 'low' ? 'low' : ''} ${quick ? 'locked' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={quick}
         onClick={() => setOpen((v) => !v)}
         title={
-          level
+          quick
+            ? `Quick test is on, so every model, the administrator included, runs at its lowest effort.${settings.allEffort ? ` ${allEffortName(settings.allEffort)} comes back when Quick test is turned off.` : ''} Turn Quick test off to choose an effort.`
+            : level
             ? `${allEffortName(level)}: every model, the administrator included, runs at ${MEANING[level]}, whatever its seat says. Each model's chip shows the effort it ran with. Click to change.`
             : 'Each model runs at the effort its seat says. Click to give every model, the administrator included, one effort instead: low for quick tests, or medium, high or the highest.'
         }
@@ -68,7 +78,7 @@ export function EffortChip({ settings, onSettingsChange }: { settings: Settings;
         {allEffortName(level)}
         <ChevronDown size={12} className="caret" />
       </button>
-      {open && (
+      {open && !quick && (
         <div className="seat-menu chip-menu" role="menu" aria-label="Effort for every model">
           <h4>Every model, the administrator included</h4>
           {CHOICES.map((choice) => (

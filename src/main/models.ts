@@ -38,10 +38,12 @@ function topLevelString(toml: string, key: string): string | null {
 
 function claudeCatalog(): ModelCatalog {
   // `claude --help`: "Use an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')".
+  // 'haiku' is an alias too: the smallest model, which a quick test runs (#135).
   const models: ModelOption[] = [
     { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS },
     { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS },
-    { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS }
+    { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS },
+    { id: 'haiku', label: 'Haiku', efforts: CLAUDE_EFFORTS }
   ]
   return { models, efforts: CLAUDE_EFFORTS }
 }

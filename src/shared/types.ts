@@ -56,6 +56,8 @@ export interface AgentSettings {
   enabled: boolean
   /** Optional model override passed to the CLI (empty = the CLI's default). */
   model: string
+  /** The model a quick test runs this CLI on (#135). '' = the cheapest the app knows of (`cheapestModel`). */
+  quickModel: string
   /** Optional absolute path override for the CLI binary. */
   binPath: string
   /** Extra CLI arguments, space separated, appended to every invocation. */
@@ -96,6 +98,12 @@ export interface Settings {
    * 'low'. Kept so a copy from before then that reads the same settings sees it.
    */
   developerMode: boolean
+  /**
+   * Quick test (#135), for trying out the app itself: every seat and the administrator run the cheapest
+   * model their CLI offers at that model's lowest effort, whatever the seat and `allEffort` say, so a
+   * panel answers fast and uses little of the plans. See src/shared/quickTest.ts.
+   */
+  quickTest: boolean
   /**
    * Rounds of discussion before the administrator sums up (0: none, at most `MAX_DISCUSS_ROUNDS`): in each,
    * every panelist reads the others' latest answers, replies and answers again. For the next question or follow-up.
@@ -200,6 +208,12 @@ export interface AgentRun {
   allEffort?: AllEffort
   /** Low effort set `effort`: the model ran at its lowest. Still written with `allEffort` 'low', for older copies. */
   developerMode?: boolean
+  /**
+   * A quick test (`Settings.quickTest`, #135) chose what the CLI ran: this model, the cheapest of its CLI,
+   * at its lowest effort (`effort`), whatever the seat said. '' = the seat's own model, where the app knew
+   * no cheaper one. Missing: no quick test.
+   */
+  quickModel?: string
   /** Terminal mode: the live terminal showing this CLI. */
   terminal?: { id: string; alive: boolean } | null
   /** Terminal mode: the CLI is waiting for you (a permission prompt, a question). */
@@ -608,11 +622,16 @@ export function seatOf(run: Run, seatId: string): Seat {
   return { id: seatId, agent, model: '', effort: '' }
 }
 
-/** The seat as it ran in the run (or round) given: with the effort its CLI was run with, where that was recorded. */
+/**
+ * The seat as it ran in the run (or round) given: with the effort its CLI was run with, where that was
+ * recorded, and with the model a quick test ran it on in place of its own.
+ */
 export function seatAsRan(run: Run, seatId: string): Seat {
   const seat = seatOf(run, seatId)
-  const effort = run.agents[seatId]?.effort
-  return effort === undefined ? seat : { ...seat, effort }
+  const agent = run.agents[seatId]
+  const effort = agent?.effort
+  const model = agent?.quickModel || seat.model
+  return effort === undefined && model === seat.model ? seat : { ...seat, model, effort: effort ?? seat.effort }
 }
 
 /**
@@ -674,11 +693,24 @@ export function effortGiven(agent: Pick<AgentRun, 'allEffort' | 'developerMode'>
   return agent.allEffort || (agent.developerMode ? 'low' : '')
 }
 
+/** A quick test chose the model and the effort an agent ran with (#135). */
+export function ranQuick(agent: Pick<AgentRun, 'quickModel'> | null | undefined): boolean {
+  return typeof agent?.quickModel === 'string'
+}
+
 /**
- * Why an agent ran at the effort it did, when one effort was given to every model: for the tooltip of its
- * model chip. '' when it ran at its seat's own.
+ * Why an agent ran the model and the effort it did, when that wasn't its seat's own: a quick test, or one
+ * effort given to every model. For the tooltip of its model chip. '' when it ran as its seat said.
  */
-export function effortGivenNote(agent: Pick<AgentRun, 'allEffort' | 'developerMode'> | null | undefined, who = 'this model'): string {
+export function effortGivenNote(
+  agent: Pick<AgentRun, 'allEffort' | 'developerMode' | 'quickModel'> | null | undefined,
+  who = 'this model'
+): string {
+  if (ranQuick(agent)) {
+    return agent!.quickModel
+      ? `Quick test was on, so ${who} ran on its CLI's cheap model at its lowest effort, whatever its seat said.`
+      : `Quick test was on, so ${who} ran at its lowest effort, whatever its seat said. No cheaper model of its CLI was known, so it kept its own.`
+  }
   const level = effortGiven(agent)
   if (!level) return ''
   if (level === 'low') return `Low effort was on, so ${who} ran at its lowest effort, whatever its seat said.`

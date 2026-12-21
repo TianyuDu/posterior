@@ -1928,12 +1928,29 @@ kbd {
   line-height: 1.45;
 }
 
-/* Low effort is on, or a panel ran with it: a state to notice, so in amber. */
+/* Low effort or a quick test is on, or a panel ran with one: a state to notice, so in amber. */
 .toggle-chip.effort-chip.low,
 .toggle-chip.effort-chip.low:hover,
+.toggle-chip.quick-chip.on,
+.toggle-chip.quick-chip.on:hover,
 .low-effort-meta,
 .low-effort-meta svg {
   color: var(--warning);
+}
+
+/* The effort chip while a quick test decides the effort (#135): what holds, but not a control. */
+.toggle-chip.effort-chip.locked,
+.toggle-chip.effort-chip.locked:hover {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--border);
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.toggle-chip.effort-chip.locked .caret {
+  display: none;
 }
 
 /* Who sums up the follow-up: a fact, not a control. */
@@ -4320,6 +4337,11 @@ table.matrix {
   grid-template-columns: 1fr 1fr;
   gap: 12px 16px;
   align-items: end;
+}
+
+/* Quick test: the switch on a line of its own, then a model per CLI. */
+.quick-settings .check-inline {
+  grid-column: 1 / -1;
 }
 
 /* Reports: a switch, then the folder with its buttons on one line. */

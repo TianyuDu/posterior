@@ -132,6 +132,10 @@ Everything is on the main panel:
   - **Each seat's own** (the default, *Effort per seat* on the chip): every model runs at its seat's effort again.
 
   It applies each time a model starts, so it holds for new panels, follow-ups, rounds of discussion and running the administrator again. While it is on, each seat's card, the administrator's and the follow-up box's show the effort that model will run at, with the seat's own struck through beside it. A panel that used it says so under its question, and each model's chip shows the effort it actually ran with.
+- **Quick test** (the Quick test chip in the question box and the follow-up box, or Settings → Quick test). For trying out Posterior itself. One click, and every seat and the administrator run the cheapest model their CLI lists (for Claude Code, Haiku) at its lowest effort, whatever the seats and the effort for every model say, so a panel answers in about a minute and uses little of your plans. The chip turns amber, since the answers are shallower; don't use it for real questions.
+  - The cheapest model is picked by list price, among the models each CLI lists. A model whose price the app doesn't know is never picked; Settings → Quick test shows each CLI's pick and lets you name another.
+  - Your seats keep their own models and efforts. While it is on, each card shows what will run, with the seat's own struck through beside it, and the effort chip reads Low effort and is locked. Turn it off and everything is as you set it.
+  - It applies each time a model starts, so it holds for new panels, follow-ups, rounds of discussion and running the administrator again. A panel that used it says so under its question, and each model's chip shows what it ran.
 
 | CLI | Model flag | Effort |
 |---|---|---|
@@ -293,7 +297,7 @@ src/main/          Electron main process
   bridge.ts        the program Claude Code starts: an MCP server over stdio, and a command line
   validate.ts      checks on what the window and agents send
 src/preload/       typed IPC bridge
-src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them; digest.ts writes a run as Markdown for agents; agentProtocol.ts is what the socket and the bridge share
+src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them; quickTest.ts picks each CLI's cheapest model for a quick test; digest.ts writes a run as Markdown for agents; agentProtocol.ts is what the socket and the bridge share
 src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, shares, matrix, estimates, follow-ups, discussions, the notice about a new release)
 build/             icon (icon.svg → `npm run icon` → icon.png, icon.icns)
 scripts/           icon renderer; node-pty install fix

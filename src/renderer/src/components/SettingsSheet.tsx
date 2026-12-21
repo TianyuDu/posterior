@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Check, Copy, FolderOpen, X } from 'lucide-react'
 import type { AgentAccessStatus, AgentId, AgentInfo, AgentSettings, AllEffort, Settings } from '../../../shared/types'
-import { AGENT_META, api, errorMessage } from '../lib'
+import { cheapestModel } from '../../../shared/quickTest'
+import { AGENT_META, api, errorMessage, modelLabel } from '../lib'
 
 interface Props {
   settings: Settings
@@ -338,6 +339,48 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
                 </span>
               </div>
             )}
+          </div>
+
+          <h3 className="section-title">Quick test</h3>
+          <p className="muted small">
+            For trying out Posterior itself. While a quick test is on, every seat and the administrator run the cheapest
+            model their CLI offers at its lowest effort, whatever the seats and the effort for every model say, so a panel
+            answers fast and uses little of your plans; the answers are shallower. The cheapest model is picked by list
+            price among the models each CLI lists, and you can name another below. It applies each time a model starts, the
+            cards show what will run, and the Quick test chip in the question box and the follow-up box turns it on and off
+            too.
+          </p>
+          <div className="panel-settings quick-settings">
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={draft.quickTest}
+                onChange={(e) => setDraft((d) => ({ ...d, quickTest: e.target.checked }))}
+              />
+              Quick test on
+            </label>
+            {agents
+              .filter((agent) => agent.installed)
+              .map((agent) => {
+                const chosen = draft.agents[agent.id].quickModel
+                const cheapest = cheapestModel(agent)
+                return (
+                  <label key={agent.id}>
+                    <span>{agent.name} runs</span>
+                    <select value={chosen} onChange={(e) => setAgent(agent.id, { quickModel: e.target.value })}>
+                      <option value="">
+                        {cheapest ? `${modelLabel(agent, cheapest)} (the cheapest it lists)` : 'its seat’s own model (no cheaper one is known)'}
+                      </option>
+                      {agent.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                      {chosen && !agent.models.some((m) => m.id === chosen) && <option value={chosen}>{chosen}</option>}
+                    </select>
+                  </label>
+                )
+              })}
           </div>
 
           <h3 className="section-title">Effort for every model</h3>

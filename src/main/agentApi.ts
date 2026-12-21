@@ -61,6 +61,10 @@ export interface AgentApiDeps {
 /** A request longer than this closes its connection. */
 const MAX_LINE = 1_000_000
 
+/** Said to an agent that starts a panel or a follow-up while the owner's quick test is on (#135), so it doesn't take the answers for the models' best. */
+const QUICK_TEST_NOTE =
+  "Quick test is on in Posterior, so every model runs on the cheapest model of its CLI at its lowest effort, whatever is named here, and the answers are shallower. The owner turns it off in the app's window."
+
 /** Does a copy of the app answer on this socket? */
 function answers(file: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -386,6 +390,7 @@ export class AgentApi {
       markdown: [
         `Started panel \`${run.id}\`.`,
         `Panelists: ${seats.map(name).join(', ')}. Administrator: ${name(admin)}.${discuss ? ` Up to ${discuss} round${discuss === 1 ? '' : 's'} of discussion.` : ''}`,
+        ...(this.deps.settings().quickTest ? [QUICK_TEST_NOTE] : []),
         `A panel takes from one to ten minutes. Call wait_for_run with run_id "${run.id}".`
       ].join('\n'),
       run_id: run.id,
@@ -422,7 +427,7 @@ export class AgentApi {
     this.countOne()
     const round = updated.followUps?.length ?? 1
     return {
-      markdown: `Asked follow-up ${round} of panel \`${run.id}\` to ${seats.join(', ')}. Call wait_for_run with run_id "${run.id}".`,
+      markdown: `Asked follow-up ${round} of panel \`${run.id}\` to ${seats.join(', ')}.${this.deps.settings().quickTest ? ` ${QUICK_TEST_NOTE}` : ''} Call wait_for_run with run_id "${run.id}".`,
       run_id: run.id,
       round,
       status: 'running'

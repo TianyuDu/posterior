@@ -34,6 +34,7 @@ import {
 } from '../shared/types'
 import { PANEL_RUN_ENV } from '../shared/agentProtocol'
 import { changedAnswer } from '../shared/discussion'
+import { quickRun } from '../shared/quickTest'
 import { randomUUID } from 'node:crypto'
 import {
   DRIVERS,
@@ -649,8 +650,7 @@ export class Orchestrator {
     const files = attachedPaths(run)
     const filesDir = files.length > 0 ? run.filesDir : undefined
     const target = stageOf(r, turn)!.agents[seatId]!
-    const model = seat.model || agentSettings.model.trim()
-    const effort = await this.effortFor(target, seat.agent, model, seat.effort)
+    const { model, effort } = await this.runAs(target, seat.agent, seat.model || agentSettings.model.trim(), seat.effort)
     await this.execute(
       state,
       { key: seatId, round, turn },
@@ -874,9 +874,8 @@ export class Orchestrator {
         : undefined
     const driver = DRIVERS[r.adminAgent]
     const adminSettings = settings.agents[r.adminAgent]
-    const model = r.adminModel || adminSettings.model.trim()
     // Worked out once the administrator is on the round, so the round never looks finished meanwhile.
-    const effort = await this.effortFor(admin, r.adminAgent, model, r.adminEffort ?? '')
+    const { model, effort } = await this.runAs(admin, r.adminAgent, r.adminModel || adminSettings.model.trim(), r.adminEffort ?? '')
     const result = await this.execute(
       state,
       { key: 'admin', round },
@@ -927,32 +926,43 @@ export class Orchestrator {
   }
 
   /**
-   * The effort a CLI runs with, recorded on its run: the one its seat chose or, with one effort for
-   * every model (`Settings.allEffort`), that level as its model takes it (`effortAt`): the lowest, so a
-   * test doesn't wait on long thinking (low effort), medium, high or the highest. Decided each time a
-   * CLI starts, so it holds for follow-ups, rounds of discussion and re-runs too.
+   * The model and the effort a CLI runs with, recorded on its run. Its seat's own (`ownModel` is the
+   * seat's model, or the default one from Settings), unless the settings say otherwise:
+   * - a quick test (`Settings.quickTest`, #135): the cheapest model its CLI lists, or the one Settings
+   *   names for it, at that model's lowest effort (`quickRun`), so a test of the app is fast and cheap;
+   * - one effort for every model (`Settings.allEffort`): the seat's model at that level as it takes it
+   *   (`effortAt`): the lowest (low effort), medium, high or the highest.
+   * Decided each time a CLI starts, so it holds for follow-ups, rounds of discussion and re-runs too.
    */
-  private async effortFor(target: AgentRun, agent: AgentId, model: string, chosen: string): Promise<string> {
+  private async runAs(target: AgentRun, agent: AgentId, ownModel: string, chosen: string): Promise<{ model: string; effort: string }> {
+    const settings = this.deps.settings()
+    const level = settings.allEffort
+    let model = ownModel
     let effort = chosen
-    const level = this.deps.settings().allEffort
-    if (level) {
+    delete target.quickModel
+    delete target.allEffort
+    delete target.developerMode
+    if (settings.quickTest || level) {
       let info: AgentInfo | undefined
       try {
         info = (await this.deps.catalog()).find((a) => a.id === agent)
       } catch (err) {
-        console.error('Could not read the agents for the effort of every model', err)
+        console.error('Could not read the agents for a quick test or the effort of every model', err)
       }
-      effort = effortAt(effortsFor(info, model), level)
-      target.allEffort = level
-      // Copies from before #127 know low effort only as this.
-      if (level === 'low') target.developerMode = true
-      else delete target.developerMode
-    } else {
-      delete target.allEffort
-      delete target.developerMode
+      if (settings.quickTest) {
+        const quick = quickRun(info, settings.agents[agent]?.quickModel ?? '', ownModel)
+        model = quick.model
+        effort = quick.effort
+        target.quickModel = quick.quickModel
+      } else {
+        effort = effortAt(effortsFor(info, model), level)
+        target.allEffort = level
+        // Copies from before #127 know low effort only as this.
+        if (level === 'low') target.developerMode = true
+      }
     }
     target.effort = effort
-    return effort
+    return { model, effort }
   }
 
   /** Spawn one CLI, stream its output into `target`, and wait for it to exit. */

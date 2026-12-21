@@ -13,6 +13,7 @@ import {
   type SeatSpec,
   type Settings
 } from '../../shared/types'
+import { quickRun } from '../../shared/quickTest'
 
 declare global {
   interface Window {
@@ -72,23 +73,58 @@ export function deanonymize(text: string, run: Run): string {
   )
 }
 
-/**
- * The effort a seat will run at while one effort is given to every model (`Settings.allEffort`): that
- * level as the seat's model takes it, worked out as the orchestrator will when the CLI starts (#129).
- * null: each seat runs at its own effort.
- */
-export function givenEffort(agents: AgentInfo[], settings: Settings, seat: SeatSpec): string | null {
-  const level = settings.allEffort
-  if (!level) return null
-  const model = seat.model || settings.agents[seat.agent]?.model.trim() || ''
-  return effortAt(effortsFor(agents.find((a) => a.id === seat.agent), model), level)
+/** Short label for a model id: its display name when the CLI lists it. */
+export function modelLabel(agent: AgentInfo | undefined, model: string): string {
+  if (!model) return ''
+  return agent?.models.find((m) => m.id === model)?.label ?? model
 }
 
-/** What a card's tooltip adds while one effort is given to every model: the effort the seat runs at, and its own. '' otherwise. */
-export function givenEffortNote(settings: Settings, seat: SeatSpec, given: string | null, who = 'this seat'): string {
-  if (given === null) return ''
-  const own = seat.effort && seat.effort !== given ? `, not at its own ${seat.effort}` : ''
-  return `${allEffortName(settings.allEffort)} is on for every model, so ${who} runs at ${given || 'its default effort'}${own}. Choose Each seat's own on the effort chip to use its own effort again.`
+/** What a seat will run, when the settings and not the seat decide it. */
+export interface Planned {
+  /** The model it will run, as its CLI takes it ('' = the default model). */
+  model: string
+  /** The effort it will run at ('' = the CLI's default). */
+  effort: string
+  /** A quick test chose both (#135), or one effort is given to every model (#127). */
+  by: 'quick' | 'effort'
+  /** A quick test that knows no cheaper model of the seat's CLI: the seat keeps its own model. */
+  keptModel?: boolean
+}
+
+/**
+ * What a seat will run while the settings decide it, worked out as the orchestrator will when the CLI
+ * starts (`runAs`), so the cards follow the chips (#129): under a quick test, the cheap model of its
+ * CLI at its lowest effort; with one effort given to every model, its own model at that level as the
+ * model takes it. null: the seat runs as it says.
+ */
+export function plannedSeat(agents: AgentInfo[], settings: Settings, seat: SeatSpec): Planned | null {
+  const info = agents.find((a) => a.id === seat.agent)
+  const own = seat.model || settings.agents[seat.agent]?.model.trim() || ''
+  if (settings.quickTest) {
+    const quick = quickRun(info, settings.agents[seat.agent]?.quickModel ?? '', own)
+    return { model: quick.quickModel || seat.model, effort: quick.effort, by: 'quick', keptModel: !quick.quickModel }
+  }
+  const level = settings.allEffort
+  if (!level) return null
+  return { model: seat.model, effort: effortAt(effortsFor(info, own), level), by: 'effort' }
+}
+
+/** What a card's tooltip and a seat's menu add while the settings decide what the seat runs. '' otherwise. */
+export function plannedNote(agents: AgentInfo[], settings: Settings, seat: SeatSpec, planned: Planned | null, who = 'this seat'): string {
+  if (!planned) return ''
+  const effort = planned.effort ? `${planned.effort} effort` : 'its default effort'
+  if (planned.by === 'quick') {
+    const info = agents.find((a) => a.id === seat.agent)
+    if (planned.keptModel) {
+      return `Quick test is on, so ${who} runs at ${effort}, its lowest. No cheaper model of ${info?.name ?? 'its CLI'} is known, so it keeps its own model; Settings can name one for quick tests.`
+    }
+    const which = settings.agents[seat.agent]?.quickModel
+      ? `the model Settings names for quick tests of ${info?.name ?? 'its CLI'}`
+      : `the cheapest model ${info?.name ?? 'its CLI'} offers`
+    return `Quick test is on, so ${who} runs ${modelLabel(info, planned.model)} at ${effort}: ${which}, at its lowest effort, whatever is chosen here. Turn Quick test off to use its own model and effort again.`
+  }
+  const own = seat.effort && seat.effort !== planned.effort ? `, not at its own ${seat.effort}` : ''
+  return `${allEffortName(settings.allEffort)} is on for every model, so ${who} runs at ${planned.effort || 'its default effort'}${own}. Choose Each seat's own on the effort chip to use its own effort again.`
 }
 
 /** Re-render every `interval` ms while `active` (for live timers). */

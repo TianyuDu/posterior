@@ -14,7 +14,7 @@ import {
   TriangleExclamationPoint,
   Wrench
 } from 'lucide-react'
-import { effortGivenNote, type ActivityKind, type Run } from '../../../shared/types'
+import { effortGivenNote, ranQuick, seatDetail, seatOf, type ActivityKind, type Run } from '../../../shared/types'
 import { changedAnswer } from '../../../shared/discussion'
 import { api, elapsed, errorMessage, seatInfo, useStickToBottom } from '../lib'
 import { Markdown } from './Markdown'
@@ -30,8 +30,15 @@ const ACTIVITY_ICON: Record<ActivityKind, typeof Search> = {
   error: TriangleExclamationPoint
 }
 
-/** The title of a model chip whose effort the Low effort switch set. */
-const effortNote = (agent: Parameters<typeof effortGivenNote>[0]) => ['Model and effort.', effortGivenNote(agent)].filter(Boolean).join(' ')
+/**
+ * The title of a model chip: what set the model and the effort where the seat didn't (one effort for
+ * every model, or a quick test, which names what the seat itself says).
+ */
+function effortNote(run: Run, seatId: string): string {
+  const agent = run.agents[seatId]
+  const own = ranQuick(agent) ? seatDetail(seatOf(run, seatId)) : ''
+  return ['Model and effort.', effortGivenNote(agent), own && `Its seat says ${own}.`].filter(Boolean).join(' ')
+}
 
 const ACTIVITY_NOUN: Record<ActivityKind, [string, string]> = {
   search: ['search', 'searches'],
@@ -173,7 +180,7 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
           {meta.detail && (
-            <span className="chip mono" title={effortNote(agent)}>
+            <span className="chip mono" title={effortNote(run, seatId)}>
               {meta.detail}
             </span>
           )}
@@ -295,7 +302,7 @@ function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle 
         <div className="pane-title">
           <span className="pane-name">{meta.name}</span>
           {(meta.detail || agent.model) && (
-            <span className="chip mono" title={effortNote(agent)}>
+            <span className="chip mono" title={effortNote(run, seatId)}>
               {meta.detail || agent.model}
             </span>
           )}

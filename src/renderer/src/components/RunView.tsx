@@ -12,6 +12,7 @@ import {
   Ear,
   EarOff,
   FileText,
+  FlaskConical,
   FolderOpen,
   Globe,
   Hand,
@@ -29,6 +30,7 @@ import {
   ALL_EFFORTS,
   allEffortName,
   effortGiven,
+  ranQuick,
   roundsOf,
   roundView,
   runStatus,
@@ -44,12 +46,13 @@ import {
 import { answersText } from '../../../shared/answers'
 import { changedAnswer, discussionEndNote } from '../../../shared/discussion'
 import { totalUsage } from '../../../shared/usage'
-import { AGENT_META, api, errorMessage, fileSize, givenEffort, givenEffortNote, seatInfo, timeAgo, useNow } from '../lib'
+import { AGENT_META, api, errorMessage, fileSize, plannedNote, plannedSeat, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel, adminId } from './AdminPanel'
 import { AgentPane, paneId } from './AgentPane'
 import { DiscussChip } from './DiscussChip'
 import { DiscussionChat } from './DiscussionChat'
 import { EffortChip } from './EffortChip'
+import { QuickChip } from './QuickChip'
 import { SeatDetail } from './SeatMenu'
 import { usageDetails, usageLabel } from './Usage'
 
@@ -91,11 +94,13 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
   const [headError, setHeadError] = useState<string | null>(null)
   useEffect(() => setHeadError(null), [run.id])
 
+  // Every agent of the panel, in whichever round and round of discussion, with the administrators.
+  const everyone = roundsOf(run).flatMap((r) => [...stagesOf(r).flatMap((stage) => Object.values(stage.agents)), r.admin])
   // The efforts given to every model in some round (low effort, high effort...), in the menu's order.
-  const given = new Set(
-    roundsOf(run).flatMap((r) => [...stagesOf(r).flatMap((stage) => Object.values(stage.agents)), r.admin].map(effortGiven))
-  )
+  const given = new Set(everyone.map(effortGiven))
   const efforts = ALL_EFFORTS.filter((level) => level && given.has(level))
+  // A quick test ran some of them on a cheap model at its lowest effort (#135).
+  const quickRan = everyone.some(ranQuick)
   const attached = run.files ?? []
   const showAttached = () => {
     setHeadError(null)
@@ -188,6 +193,15 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
             >
               <Bot size={12} />
               Started by an agent
+            </span>
+          )}
+          {quickRan && (
+            <span
+              className="meta-chip low-effort-meta"
+              title="Quick test was on: models ran on the cheapest model of their CLI at its lowest effort, whatever their seats said, so these answers are shallower than usual. Each model's chip shows what it ran."
+            >
+              <FlaskConical size={12} />
+              Quick test
             </span>
           )}
           {efforts.map((level) => (
@@ -568,6 +582,9 @@ function FollowUpHead({ run, round, followUp }: { run: Run; round: number; follo
   )
 }
 
+/** A model as a card names it: "kimi-code/k3" shows as "k3". */
+const shortModel = (model: string) => model.replace(/^[\w.-]+\//, '')
+
 interface FollowUpBoxProps {
   run: Run
   agents: AgentInfo[]
@@ -598,10 +615,10 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
   const canSend = question.trim().length > 0 && asking.length > 0 && !busy
   // The administrator who chaired the last round chairs this one too.
   const last = run.followUps?.length ? run.followUps[run.followUps.length - 1] : run
-  // With one effort given to every model, the chair runs at that one (#129).
+  // With one effort given to every model, the chair runs at that one (#129); under a quick test, on its CLI's cheap model (#135).
   const chairSeat = { agent: last.adminAgent, model: last.adminModel ?? '', effort: last.adminEffort ?? '' }
-  const chairGiven = givenEffort(agents, settings, chairSeat)
-  const chairDetail = seatDetail({ ...chairSeat, effort: chairGiven ?? chairSeat.effort })
+  const chairPlanned = plannedSeat(agents, settings, chairSeat)
+  const chairDetail = seatDetail(chairPlanned ? { ...chairSeat, model: chairPlanned.model, effort: chairPlanned.effort } : chairSeat)
   const chair = `${AGENT_META[last.adminAgent].name}${chairDetail ? ` (${chairDetail})` : ''}`
 
   const submit = async () => {
@@ -631,6 +648,13 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
   }
   const toggle = (seatId: string) =>
     setChosen((cur) => (cur.includes(seatId) ? cur.filter((id) => id !== seatId) : [...cur, seatId]))
+  // What each seat will run in the follow-up: its own model and effort, the effort every model is given
+  // (#129), or a quick test's cheap model at its lowest effort (#135). `runs` tells alike seats apart.
+  const plans = run.panel.map((seatId) => {
+    const seat = seatOf(run, seatId)
+    const planned = plannedSeat(agents, settings, seat)
+    return { seatId, seat, planned, runs: `${seat.agent} ${seatDetail(planned ? { ...seat, model: planned.model, effort: planned.effort } : seat)}` }
+  })
 
   return (
     <section className="followup">
@@ -651,14 +675,14 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
         <div className="composer-row panel-row">
           <span className="row-label">Ask</span>
           <div className="agent-chips">
-            {run.panel.map((seatId) => {
+            {plans.map((plan) => {
+              const { seatId, seat, planned } = plan
               const info = seatInfo(run, seatId)
               const ok = installed(seatId)
               const on = asking.includes(seatId)
-              // The card shows what the follow-up will run: the seat's own effort, or the one every model is given (#129).
-              const seat = seatOf(run, seatId)
-              const given = givenEffort(agents, settings, seat)
-              const twin = info.detail.match(/#\d+$/)?.[0]
+              // Seats that will run alike are numbered, as their panes will be.
+              const alike = plans.filter((other) => other.runs === plan.runs)
+              const twin = alike.length > 1 ? `#${alike.indexOf(plan) + 1}` : null
               return (
                 <button
                   key={seatId}
@@ -669,14 +693,19 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
                   title={
                     !ok
                       ? `${info.name} isn't installed any more`
-                      : `${on ? `${info.full} answers the follow-up. Click to leave it out.` : `${info.full} sits this one out. Click to ask it too.`}${given !== null ? `\n${givenEffortNote(settings, seat, given)}` : ''}`
+                      : `${on ? `${info.full} answers the follow-up. Click to leave it out.` : `${info.full} sits this one out. Click to ask it too.`}${planned ? `\n${plannedNote(agents, settings, seat, planned)}` : ''}`
                   }
                   onClick={() => toggle(seatId)}
                 >
                   <span className="agent-dot" />
                   {info.name}
-                  {/* What the follow-up will run: the seat's model and its own effort, or the one every model is given. */}
-                  <SeatDetail model={seat.model.replace(/^[\w.-]+\//, '')} own={seat.effort} given={given} low={settings.allEffort === 'low'} />
+                  {/* What the follow-up will run, with the seat's own struck through where the settings decide it. */}
+                  <SeatDetail
+                    model={shortModel(seat.model)}
+                    effort={seat.effort}
+                    planned={planned && { model: shortModel(planned.model), effort: planned.effort }}
+                    low={settings.quickTest || settings.allEffort === 'low'}
+                  />
                   {twin && <span className="seat-detail">{twin}</span>}
                 </button>
               )
@@ -700,6 +729,7 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
           </button>
           <DiscussChip settings={settings} onSettingsChange={onSettingsChange} />
           <EffortChip settings={settings} onSettingsChange={onSettingsChange} />
+          <QuickChip settings={settings} onSettingsChange={onSettingsChange} />
           <span className="followup-chair" title="The administrator of the last round chairs the follow-up: it reads the new answers without knowing which model wrote which, and sums them up">
             <ClipboardList size={13} />
             {chair} sums up

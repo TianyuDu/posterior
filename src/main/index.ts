@@ -98,7 +98,7 @@ let quitting = false
 function defaultSettings(): Settings {
   const agents = {} as Record<AgentId, AgentSettings>
   for (const id of AGENT_IDS) {
-    agents[id] = { enabled: id === 'claude' || id === 'codex', model: '', binPath: '', extraArgs: '' }
+    agents[id] = { enabled: id === 'claude' || id === 'codex', model: '', quickModel: '', binPath: '', extraArgs: '' }
   }
   return {
     agents,
@@ -113,6 +113,7 @@ function defaultSettings(): Settings {
     hearEachOther: false,
     allEffort: '',
     developerMode: false,
+    quickTest: false,
     discussRounds: 0,
     agentAccess: false,
     agentDailyLimit: DEFAULT_AGENT_DAILY_LIMIT
@@ -128,6 +129,7 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     agents[id] = {
       enabled: typeof given.enabled === 'boolean' ? given.enabled : base.agents[id].enabled,
       model: typeof given.model === 'string' && validModel(given.model.trim()) ? given.model.trim() : '',
+      quickModel: typeof given.quickModel === 'string' && validModel(given.quickModel.trim()) ? given.quickModel.trim() : '',
       binPath: typeof given.binPath === 'string' ? given.binPath.trim() : '',
       extraArgs: typeof given.extraArgs === 'string' ? given.extraArgs.trim() : ''
     }
@@ -148,6 +150,7 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     hearEachOther: typeof input.hearEachOther === 'boolean' ? input.hearEachOther : base.hearEachOther,
     allEffort,
     developerMode: allEffort === 'low',
+    quickTest: input.quickTest === true,
     discussRounds: assertDiscuss(input.discussRounds),
     agentAccess: typeof input.agentAccess === 'boolean' ? input.agentAccess : base.agentAccess,
     agentDailyLimit: Number.isFinite(Number(input.agentDailyLimit))

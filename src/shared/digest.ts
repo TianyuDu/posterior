@@ -4,7 +4,20 @@ import { consensusLevel } from './consensus'
 import { discussionEndNote, roundsOfDiscussion } from './discussion'
 import { pooledFormat, poolQuantity } from './estimates'
 import { formatTokens, formatUsd, totalUsage } from './usage'
-import { finalAnswers, roundsOf, roundStatus, roundView, runStatus, stagesOf, type AgentRun, type ModelUsage, type Run, type RunSummary } from './types'
+import {
+  finalAnswers,
+  ranQuick,
+  roundsOf,
+  roundStatus,
+  roundView,
+  runStatus,
+  stagesOf,
+  type AgentRun,
+  type ModelUsage,
+  type Round,
+  type Run,
+  type RunSummary
+} from './types'
 
 /**
  * A run as Markdown, for agents (#124): what get_run and wait_for_run answer with. It gives what the
@@ -104,6 +117,12 @@ function agentState(agent: AgentRun | null | undefined, now: number): string {
 }
 
 const STATUS_WORD = { running: 'Running', done: 'Done', error: 'Ended without a report' } as const
+
+/** A quick test ran a model of this round (#135): said with the round, since its answers are shallower. */
+function quickFact(r: Round): string | null {
+  const quick = [...stagesOf(r).flatMap((stage) => Object.values(stage.agents)), r.admin].some(ranQuick)
+  return quick ? 'quick test (cheap models at their lowest effort)' : null
+}
 
 /** Every round's tokens and cost, added up. */
 function usageLine(run: Run): string | null {
@@ -236,7 +255,8 @@ export function runDigest(run: Run, options: DigestOptions = {}): string {
     run.mode === 'terminal' ? 'in terminals' : 'in the background',
     `${run.panel.length} panelist${run.panel.length === 1 ? '' : 's'}`,
     run.research ? 'with web search' : null,
-    run.discuss ? `up to ${roundsOfDiscussion(run.discuss)}` : null
+    run.discuss ? `up to ${roundsOfDiscussion(run.discuss)}` : null,
+    quickFact(run)
   ].filter(Boolean)
   const labels = Object.entries(run.labels)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -258,7 +278,7 @@ export function runDigest(run: Run, options: DigestOptions = {}): string {
     const state = STATUS_WORD[options.atWork && round === run.followUps!.length ? 'running' : roundStatus(followUp)]
     out.push(`## Follow-up ${round}: ${followUp.question.trim().split('\n')[0]}`, '')
     out.push(
-      `**Status:** ${[state, followUp.startedBy === 'agent' ? 'asked by an agent' : 'asked in the window', followUp.hearing === 'all' ? 'each heard every answer' : 'each heard only its own answers'].join(' · ')}`
+      `**Status:** ${[state, followUp.startedBy === 'agent' ? 'asked by an agent' : 'asked in the window', followUp.hearing === 'all' ? 'each heard every answer' : 'each heard only its own answers', quickFact(followUp)].filter(Boolean).join(' · ')}`
     )
     out.push(`**Asked:** ${localTime(followUp.askedAt)}`, '')
     out.push(...roundMarkdown(run, round, options, now))

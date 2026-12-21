@@ -38,8 +38,12 @@ export function AdminPanel({ run, round, agents, now }: Props) {
   useEffect(() => setShowTerminal(false), [run.id])
 
   const meta = AGENT_META[run.adminAgent]
-  // The effort it ran with, once it has started: low effort can lower the one chosen.
-  const adminDetail = seatDetail({ agent: run.adminAgent, model: run.adminModel ?? '', effort: admin?.effort ?? run.adminEffort ?? '' })
+  // What it ran, once it has started: low effort can lower the effort chosen, and a quick test changes the model too.
+  const adminDetail = seatDetail({
+    agent: run.adminAgent,
+    model: admin?.quickModel || (run.adminModel ?? ''),
+    effort: admin?.effort ?? run.adminEffort ?? ''
+  })
   // The stage the round is at: its opening answers, or the round of discussion under way.
   const stages = stagesOf(run)
   const turn = stages.length - 1
