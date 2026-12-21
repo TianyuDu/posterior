@@ -549,3 +549,7 @@ The owner chose to start #132 with its first stage. The CI workflow installs fro
 ## #135 Quick test: every CLI's cheapest model at its lowest effort (done, 2026-12-20)
 
 The owner asked for a quick development toggle that runs the cheapest model of each provider at its lowest thinking effort, so the app can be tested and changed quickly. A Quick test chip in the question box and the follow-up box (and Settings → Quick test) now does that with one click: every seat and the administrator run the cheapest model their CLI lists, by list price, at that model's lowest effort, whatever the seats and the effort for every model say; the cards show what will run with the seat's own struck through, the effort chip is locked at Low effort meanwhile, and Settings can name another model per CLI. Checked offline, in hidden copies with stand-in CLIs, and with one live panel in the background (Claude Code, Codex and Gemini ran Haiku, GPT-6-Luna and Gemini Hydrogen at low and finished in 75 seconds); Kimi's pick has not been run with the real CLI.
+
+## #136 Try the discussion with real example questions (in progress, 2026-12-20)
+
+The owner asked whether the app had been tested with some example discussions. Until now the discussion had been run with real models only twice, one round each (#119, #135); several rounds, settling early, Summarize now, Stop all and the chat view had only been checked with stand-in CLIs. Being done: a set of example discussions with the real CLIs in the background under Quick test, checking the replies, the chat view and the reports.
