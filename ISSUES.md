@@ -536,7 +536,7 @@ The owner asked for the rounds of discussion as a slider from 1 to 10, with a 10
 
 ## #132 CI testing for the build (in progress, 2026-12-20)
 
-The owner said the project needs CI testing for the build and asked for good practices. Recommended a staged plan that fits this repo: typecheck and build on a macOS runner for every push that touches code, unit tests on the pure functions and the CLI output parsers with recorded fixtures, a smoke test of the packaged app, an end-to-end panel with stand-in CLIs, and no live model runs or secrets in CI. The first stage is done (#134); the other four are still planned.
+The owner said the project needs CI testing for the build and asked for good practices. Recommended a staged plan that fits this repo: typecheck and build on a macOS runner for every push that touches code, unit tests on the pure functions and the CLI output parsers with recorded fixtures, a smoke test of the packaged app, an end-to-end panel with stand-in CLIs, and no live model runs or secrets in CI. The first two stages are done (#134, #137); the other three are still planned.
 
 ## #133 A group-chat view of the discussion (done, 2026-12-20)
 
@@ -554,9 +554,9 @@ The owner asked for a quick development toggle that runs the cheapest model of e
 
 The owner asked whether the app had been tested with some example discussions; until then a discussion had run with real models only twice, one round each. Their own seven-seat, three-round panel was read for its structure (all 21 replies said they had changed their answer, and every answer grew about a fifth a round), and 25 panels were run with the real CLIs in the background, on small and mid-size models: rankings, an estimate and a probability puzzle over two or three rounds, Summarize now, Stop all, Run again and a follow-up with a discussion. All 182 replies kept the format and the controls worked. Five things were fixed from what the runs showed: the prompt now says what counts as a changed answer, holds each revised answer to the length of the opening one (a range, said of the revised answer alone, after four other wordings made models cut their answers), asks for "Panelist B" in full, and keeps what a panelist reads within 300 KB; replies and summaries name the models by short names; and a stray "Changed my answer" line and a heading-only preview no longer show in the chat. Not tried: terminals with real CLIs, Kimi, more than three real rounds, and the owner's largest models under the new prompt.
 
-## #137 CI stage 2: unit tests on the pure logic and the CLI output parsers (in progress, 2026-12-21)
+## #137 CI stage 2: unit tests on the pure logic and the CLI output parsers (done, 2026-12-21)
 
-The owner asked for the second stage of #132. The plan is Node's built-in test runner with no new dependency, tests for the shared pure functions (shares of the consensus, pooled estimates, the consensus scale, costs, versions, effort levels) and for the report repair, the background-mode parsers and the session-file readers on small fixtures, run by `npm test`, inside `npm run check` and on every CI build.
+The owner asked for the second stage of #132. `npm test` runs 154 tests with Node's own test runner and no new dependency: the shared pure functions (shares of the consensus against a brute-force Shapley value, pooled estimates, the consensus scale, costs, versions, effort levels, discussion replies), the report repair and the prompts' invariants, the IPC checks, every CLI's background-mode parser and the session-file readers, on made-up fixtures in temporary folders. `npm run check` runs them, and so does CI on Node 26 (Node 22.12, too old for them, still builds); planting a bug in the shares or in the readers' prompt match makes them fail. The first run on GitHub passed in about 40 seconds.
 
 ## #138 Start the new version, and whether it is published (done, 2026-12-21)
 
