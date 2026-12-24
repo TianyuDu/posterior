@@ -565,3 +565,7 @@ The owner asked to start the new version, and then whether this version had been
 ## #139 A good question for a quick test (done, 2026-12-21)
 
 The owner asked what a good question for a quick test is. Suggested the three that showed the most in #136's real runs: a ranking with a recommendation (should a fully remote company of 40 require two office days), which fills the matrix and gives a discussion that moves; an estimate with a range (piano tuners in Chicago), which fills the estimates chart; and a puzzle with one right answer (the boy born on a Tuesday), where the discussion ends after a round. Asked next for questions on things they know, suggested the same three shapes on combining several models' answers (what the app itself does), reading a hazard ratio, the replications a Monte Carlo study needs, and PubMed's MeSH indexing. No code change.
+
+## #140 Whether everything is synced to the remote (done, 2026-12-24)
+
+The owner asked whether everything was synced to the remote repository. It was: `main` and `origin/main` were at the same commit (`8179b02`) and are the only branch on either side, the five tags match, and the checkout had no uncommitted or untracked files, no stashes, no other worktrees and no open pull requests; the last runs on GitHub had passed. No code change.
