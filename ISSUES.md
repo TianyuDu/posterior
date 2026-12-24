@@ -573,3 +573,7 @@ The owner asked whether everything was synced to the remote repository. It was: 
 ## #141 Which directions the project is moving in (done, 2026-12-24)
 
 The owner asked which directions the project is moving in. Answered from the notes and the open issues: publishing 0.1.0-alpha.6 with everything since #119, the last three stages of CI (#132), live checks still owed (terminals, Kimi, Gemini through `agy`), the open requests (#16, #18, #24, #30) and the idea list that awaits the owner's choice. No code change.
+
+## #142 How the panel discussion stands now (done, 2026-12-24)
+
+The owner asked how the panel discussion is doing now. Answered from the code, the record of #119 to #136 and a fresh check of `main` in a cloud session, where `npm run check` passes and a three-seat panel with a stand-in Gemini CLI ran end to end in a hidden copy on Linux (two rounds of the three asked for, the early end once nobody changed, the report, the chat, and shares that matched a hand count): it is complete on `main` and not in a release yet, and still owed are a live discussion in terminals, Kimi, more than three real rounds, the owner's largest models under the prompt of #136, and a question that is not in English, where a model that translates the reply's two headings or its last line loses the Changed tag, the early end and the folded revised answer. No code change.
