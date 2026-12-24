@@ -569,3 +569,7 @@ The owner asked what a good question for a quick test is. Suggested the three th
 ## #140 Whether everything is synced to the remote (done, 2026-12-24)
 
 The owner asked whether everything was synced to the remote repository. It was: `main` and `origin/main` were at the same commit (`8179b02`) and are the only branch on either side, the five tags match, and the checkout had no uncommitted or untracked files, no stashes, no other worktrees and no open pull requests; the last runs on GitHub had passed. No code change.
+
+## #141 Which directions the project is moving in (done, 2026-12-24)
+
+The owner asked which directions the project is moving in. Answered from the notes and the open issues: publishing 0.1.0-alpha.6 with everything since #119, the last three stages of CI (#132), live checks still owed (terminals, Kimi, Gemini through `agy`), the open requests (#16, #18, #24, #30) and the idea list that awaits the owner's choice. No code change.
