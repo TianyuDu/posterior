@@ -577,3 +577,7 @@ The owner asked which directions the project is moving in. Answered from the not
 ## #142 How the panel discussion stands now (done, 2026-12-24)
 
 The owner asked how the panel discussion is doing now. Answered from the code, the record of #119 to #136 and a fresh check of `main` in a cloud session, where `npm run check` passes and a three-seat panel with a stand-in Gemini CLI ran end to end in a hidden copy on Linux (two rounds of the three asked for, the early end once nobody changed, the report, the chat, and shares that matched a hand count): it is complete on `main` and not in a release yet, and still owed are a live discussion in terminals, Kimi, more than three real rounds, the owner's largest models under the prompt of #136, and a question that is not in English, where a model that translates the reply's two headings or its last line loses the Changed tag, the early end and the folded revised answer. No code change.
+
+## #143 A note on the platform in the sidebar's footer (done, 2026-12-24)
+
+The owner asked for a short note of the platform (the system, its processor and its memory) in the footer, to see which machine the app is running on. The sidebar's last line, under Settings, now reads like "macOS 15.2 · Apple M3 Max · 64 GB", with the system's full version, the cores and the architecture in its tooltip; the main process reads the facts and leaves out the computer's name, which often holds its owner's. Checked with unit tests and in a hidden copy in a Linux container ("Linux 6.18 · Intel Xeon · 16 GB"); not yet seen on a Mac.

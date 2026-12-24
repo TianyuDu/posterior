@@ -41,6 +41,7 @@ const api: PosteriorApi = {
   checkForUpdate: (manual) => ipcRenderer.invoke('update:check', manual),
   openUpdatePage: () => ipcRenderer.invoke('update:open'),
   fromSource: () => ipcRenderer.invoke('app:from-source'),
+  platform: () => ipcRenderer.invoke('app:platform'),
   agentStatus: () => ipcRenderer.invoke('agent:status'),
   endSessions: (runId) => ipcRenderer.invoke('run:end-sessions', runId),
   reopenSession: (runId, key, round, turn) => ipcRenderer.invoke('run:reopen', runId, key, round, turn),

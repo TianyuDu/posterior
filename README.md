@@ -297,7 +297,7 @@ src/main/          Electron main process
   bridge.ts        the program Claude Code starts: an MCP server over stdio, and a command line
   validate.ts      checks on what the window and agents send
 src/preload/       typed IPC bridge
-src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them; quickTest.ts picks each CLI's cheapest model for a quick test; digest.ts writes a run as Markdown for agents; agentProtocol.ts is what the socket and the bridge share
+src/shared/        types; version.ts compares the app's versions; answers.ts lays the answers out as one text to copy; estimates.ts pools numeric estimates; consensus.ts holds the consensus scale and the counts; attribution.ts works out each model's share of the consensus; discussion.ts reads whether a reply changed its answer; usage.ts adds up tokens and prices them; quickTest.ts picks each CLI's cheapest model for a quick test; digest.ts writes a run as Markdown for agents; agentProtocol.ts is what the socket and the bridge share; platform.ts words the sidebar's note on the machine the app runs on
 src/renderer/      React UI (composer with seats, terminals, administrator, consensus score, shares, matrix, estimates, follow-ups, discussions, the notice about a new release)
 build/             icon (icon.svg → `npm run icon` → icon.png, icon.icns)
 scripts/           icon renderer; node-pty install fix

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Bot, ChevronDown, ChevronRight, CircleQuestionMark, CornerDownRight, LoaderCircle, PanelLeftClose, Settings as SettingsIcon, SquarePen, Trash } from 'lucide-react'
-import type { AgentInfo, AgentQuota, RunSummary } from '../../../shared/types'
+import type { AgentInfo, AgentQuota, PlatformInfo, RunSummary } from '../../../shared/types'
+import { platformDetail, platformParts } from '../../../shared/platform'
 import { AGENT_META, timeAgo, useNow } from '../lib'
 import { Logo } from './Logo'
 
@@ -9,6 +10,8 @@ interface Props {
   activeId: string | null
   agents: AgentInfo[]
   quotas: AgentQuota[]
+  /** The machine the app runs on; null until the main process has said. */
+  platform: PlatformInfo | null
   onSelect(id: string): void
   onDelete(id: string): void
   onNew(): void
@@ -66,7 +69,7 @@ function QuotaBars({ quota, now }: { quota: AgentQuota | undefined; now: number 
   )
 }
 
-export function Sidebar({ runs, activeId, agents, quotas, onSelect, onDelete, onNew, onSettings, onHide }: Props) {
+export function Sidebar({ runs, activeId, agents, quotas, platform, onSelect, onDelete, onNew, onSettings, onHide }: Props) {
   const now = useNow(true, 60_000)
   const [historyHidden, setHistoryHidden] = useState(() => localStorage.getItem(HISTORY_KEY) === '1')
   useEffect(() => localStorage.setItem(HISTORY_KEY, historyHidden ? '1' : '0'), [historyHidden])
@@ -185,6 +188,17 @@ export function Sidebar({ runs, activeId, agents, quotas, onSelect, onDelete, on
           <SettingsIcon size={14} /> Settings
           <kbd>⌘,</kbd>
         </button>
+        {/* Which machine this is (#143). Each part stays whole: a line breaks only between two of them. */}
+        {platform && (
+          <p className="platform-note" title={platformDetail(platform)}>
+            {platformParts(platform).map((part, i, parts) => (
+              <Fragment key={i}>
+                <span>{i < parts.length - 1 ? `${part} ·` : part}</span>
+                {i < parts.length - 1 && ' '}
+              </Fragment>
+            ))}
+          </p>
+        )}
       </div>
     </aside>
   )

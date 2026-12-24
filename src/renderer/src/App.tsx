@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleStop, Eye, EyeOff, PanelLeft, RotateCcw, Settings as SettingsIcon, Trash } from 'lucide-react'
-import { attachedPaths, runStatus, type AgentInfo, type AgentQuota, type Run, type RunSummary, type Settings, type StartRunInput } from '../../shared/types'
+import { attachedPaths, runStatus, type AgentInfo, type AgentQuota, type PlatformInfo, type Run, type RunSummary, type Settings, type StartRunInput } from '../../shared/types'
 import { Composer } from './components/Composer'
 import { RunView } from './components/RunView'
 import { SettingsSheet } from './components/SettingsSheet'
@@ -21,6 +21,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [quotas, setQuotas] = useState<AgentQuota[]>([])
+  /** The machine the app runs on, for the note at the foot of the sidebar (#143). */
+  const [platform, setPlatform] = useState<PlatformInfo | null>(null)
   const [view, setView] = useState<View>({ kind: 'new', draft: '', files: [], key: 0 })
   const [run, setRun] = useState<Run | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -97,6 +99,8 @@ export default function App() {
         setSettings(loaded)
       })
       .catch((err) => setError(errorMessage(err)))
+    // Asked once: nothing in it changes while the app runs. Without an answer the sidebar has no note.
+    api.platform().then(setPlatform, () => undefined)
     refreshRuns()
 
     const offUpdate = api.onRunUpdate((updated) => {
@@ -178,6 +182,7 @@ export default function App() {
           activeId={view.kind === 'run' ? view.id : null}
           agents={agents ?? []}
           quotas={quotas}
+          platform={platform}
           onSelect={openRun}
           onDelete={(id) => void deleteRun(id)}
           onNew={() => newPanel()}

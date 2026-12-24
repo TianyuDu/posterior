@@ -741,6 +741,23 @@ kbd {
   border-top: 1px solid var(--border);
 }
 
+/* The machine the app runs on (#143): the sidebar's last line, as quiet as an agent's account. */
+.platform-note {
+  margin: 2px 0 0;
+  padding: 0 10px 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+  text-wrap: balance;
+  overflow: hidden;
+  cursor: default;
+  user-select: text;
+}
+
+.platform-note span {
+  white-space: nowrap;
+}
+
 .agent-list {
   margin: 0 0 6px;
   padding: 0;

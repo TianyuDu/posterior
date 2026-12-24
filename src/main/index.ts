@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import {
   app,
@@ -19,6 +20,7 @@ import {
   type AgentQuota,
   type AgentSettings,
   type MenuAction,
+  type PlatformInfo,
   type Run,
   type RunMode,
   type Settings,
@@ -278,6 +280,26 @@ async function detectAgents(refresh = false): Promise<AgentInfo[]> {
     })
   )
   return agentCache!
+}
+
+// ---------------------------------------------------------------------------
+// platform
+
+/**
+ * The machine this copy runs on, for the note at the foot of the sidebar (#143): the system and its
+ * version (macOS's own, not its kernel's, which is what `os.release()` gives), the processor and the
+ * memory installed. Nothing that names the machine or its user.
+ */
+function platformInfo(): PlatformInfo {
+  const cpus = os.cpus()
+  return {
+    platform: process.platform,
+    version: process.getSystemVersion(),
+    arch: process.arch,
+    cpu: cpus[0]?.model ?? '',
+    cores: cpus.length,
+    memory: os.totalmem()
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -588,6 +610,7 @@ function registerIpc(): void {
     await shell.openExternal(page)
   })
   ipcMain.handle('app:from-source', () => !app.isPackaged)
+  ipcMain.handle('app:platform', () => platformInfo())
   ipcMain.handle('run:start', (_e, input: StartRunInput) =>
     orchestrator.start({
       question: String(input?.question ?? ''),

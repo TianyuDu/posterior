@@ -446,6 +446,26 @@ export type Round = Pick<
  */
 export type Stage = Pick<Round, 'panel' | 'agents'>
 
+/**
+ * The machine the app runs on, as the main process reads it (#143). The sidebar's foot shows it as a
+ * short note (src/shared/platform.ts). The computer's name is not part of it: it often holds its
+ * owner's name, and the sidebar is in the pictures of the app.
+ */
+export interface PlatformInfo {
+  /** Node's name for the system: 'darwin', 'linux', 'win32'. */
+  platform: string
+  /** The system's version as it reports it: macOS's own ("15.2.0"), a Linux kernel's ("6.8.0-45-generic"). */
+  version: string
+  /** The architecture the app runs as: 'arm64', 'x64'. */
+  arch: string
+  /** The processor's name as the system gives it ("Apple M3 Max"); '' when it gives none. */
+  cpu: string
+  /** Its logical cores. */
+  cores: number
+  /** The memory installed, in bytes. */
+  memory: number
+}
+
 /** One usage window of a subscription (e.g. "5 hours", "Week"). */
 export interface QuotaWindow {
   label: string
@@ -591,6 +611,8 @@ export interface PosteriorApi {
   openUpdatePage(): Promise<void>
   /** This copy runs from source (a build of the repository), not from the download. */
   fromSource(): Promise<boolean>
+  /** The machine the app runs on: its system, processor and memory (#143). */
+  platform(): Promise<PlatformInfo>
   /** How agent access stands: on or off, listening, the command that connects Claude Code (#124). */
   agentStatus(): Promise<AgentAccessStatus>
   /** Close every terminal of a run (the CLIs exit; answers already collected are kept). */
