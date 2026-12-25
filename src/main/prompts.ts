@@ -1,4 +1,5 @@
 import { CONSENSUS_LEVELS } from '../shared/consensus'
+import { ALL, numbered, owedBy, putToAll, repliesTo, type DebatePoint, type DebateRead } from '../shared/debate'
 import { PASS_LINE, changedAnswer, passed, splitReply } from '../shared/discussion'
 import type { AdminReport, ConsensusPoint, ConsensusRating, DiscussionEnd, EstimateQuantity, Hearing, MatrixFactor } from '../shared/types'
 
@@ -257,13 +258,6 @@ export function answersAtLength(answers: DiscussionAnswer[], budget: number): { 
   return { texts, note }
 }
 
-/** A message of a debate, as a panelist reads it. `own`: the reader's own. */
-export interface DebateMessage {
-  label: string
-  own?: boolean
-  text: string
-}
-
 /**
  * The most a debate's messages may take in one prompt, in bytes, and the most one of them may. They are
  * asked to be short, so a debate stays far below this; it is there for a long debate (up to
@@ -284,12 +278,16 @@ function firstTurnKept(sizes: number[], budget: number): number {
   return from
 }
 
-/** The debate so far as a panelist reads it, within `budget` bytes: each turn's messages under their letters. '' before the first turn. */
-export function debateTalk(turns: DebateMessage[][], budget = DEBATE_TALK_BUDGET): string {
-  if (turns.length === 0) return ''
-  const blocks = turns.map((messages, i) => {
+/**
+ * The debate so far as a panelist reads it, within `budget` bytes: each turn's messages under their
+ * letters, every point with the number the app gave it (#148, `numbered`), so that a reply can cite
+ * it. `own`: the reader's letter. '' before the first turn.
+ */
+export function debateTalk(debate: DebateRead, own?: string, budget = DEBATE_TALK_BUDGET): string {
+  if (debate.turns.length === 0) return ''
+  const blocks = debate.turns.map((messages, i) => {
     const said = messages.map(
-      (message) => `<message from="Panelist ${message.label}${message.own ? ', you' : ''}">\n${cutToBytes(message.text.trim(), DEBATE_MESSAGE_MAX)}\n</message>`
+      (message) => `<message from="Panelist ${message.label}${message.label === own ? ', you' : ''}">\n${cutToBytes(numbered(message), DEBATE_MESSAGE_MAX)}\n</message>`
     )
     return `<turn number="${i + 1}">\n${said.join('\n')}\n</turn>`
   })
@@ -328,10 +326,13 @@ ${earlierRounds(earlier, options.hearing ?? 'own')}
 }
 
 /** The question, the opening answers and the debate so far, as every prompt of a debate ends. */
-function debateRecord(question: string, openings: DiscussionAnswer[], talk: DebateMessage[][], options: DebateOptions): { record: string; note: string } {
+function debateRecord(question: string, openings: DiscussionAnswer[], talk: DebateRead, options: DebateOptions): { record: string; note: string } {
   const fitted = openingsAtLength(openings, DISCUSSION_ANSWERS_BUDGET)
   const blocks = openings.map((answer, i) => `<answer from="Panelist ${answer.label}${answer.own ? ', you' : ''}">\n${fitted.texts[i]}\n</answer>`).join('\n')
-  const debate = debateTalk(talk)
+  const debate = debateTalk(
+    talk,
+    openings.find((answer) => answer.own)?.label
+  )
   return {
     note: fitted.note,
     record: `${meetingSoFar(options)}<question>
@@ -344,14 +345,65 @@ ${blocks}
   }
 }
 
+/** A text on one line, cut to about `max` characters: for the lists of points a panelist is handed. */
+function excerpt(text: string, max = 400): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length <= max ? line : `${line.slice(0, max).trimEnd()} …`
+}
+
+/** A point a panelist owes a reply to, as its list gives it: the point, or what its author answered to the panelist's first reply. */
+function owedLine(point: DebatePoint, label: string): string {
+  const mine = [...point.replies].reverse().find((reply) => reply.from === label)
+  const theirs = [...point.replies].reverse().find((reply) => reply.from === point.from)
+  return mine && theirs
+    ? `- [${point.id}] from Panelist ${point.from}. You replied in turn ${mine.turn}, and Panelist ${point.from} answered in turn ${theirs.turn}: ${excerpt(theirs.text)}`
+    : `- [${point.id}] from Panelist ${point.from}, turn ${point.turn}: ${excerpt(point.text)}`
+}
+
+/**
+ * What a panelist is handed with a turn of a debate (#148): the points it owes a reply to, what came
+ * back on its own points in the last turn, and the points put to the whole panel in it. The debate
+ * above them holds every message, and every panelist reads it all: the lists only say which points
+ * are this panelist's to answer.
+ */
+function turnLists(debate: DebateRead, label: string): string {
+  const held = debate.turns.length
+  const back = repliesTo(debate, label, held)
+  const toAll = putToAll(debate, label, held)
+  const list = (lines: string[]): string => (lines.length ? lines.join('\n') : '- None.')
+  return `<your-turn>
+Points you owe a reply to:
+${list(owedBy(debate, label).map((point) => owedLine(point, label)))}
+
+Replies to your points in turn ${held}:
+${list(
+  back.map(({ point, reply }) => `- [${point.id}], which you put to ${point.to === ALL ? 'the whole panel' : `Panelist ${point.to}`}. Panelist ${reply.from} replied: ${excerpt(reply.text)}`)
+)}${
+    toAll.length
+      ? `
+
+Points put to the whole panel in turn ${held}, which no one owes a reply to:
+${toAll.map((point) => `- [${point.id}] from Panelist ${point.from}: ${excerpt(point.text)}`).join('\n')}`
+      : ''
+  }
+</your-turn>`
+}
+
 /**
  * One turn of a panel's debate (#146), as one panelist receives it: every panelist's opening answer, its
- * own included, and every message so far, to write one short message on. Each point is addressed to one
- * panelist, who must answer it in the next turn, so the panelists answer each other and not the room;
- * nobody answers the question again, which is what pulled answers together round by round; and a point
- * is conceded for a reason, never for the number who disagree. `talk`: the turns before this one. Like
- * the discussion's, the prompt opens with the turn and the panelist's letter, which is how the CLIs'
- * session files are told apart (transcripts.ts).
+ * own included, and every message so far, to write one short message on. Nobody answers the question
+ * again, which is what pulled answers together round by round, and a point is accepted for a reason,
+ * never for the number who disagree.
+ *
+ * The debate runs as a paper's reviews and rebuttals do (#148). Each point is put to one panelist
+ * ("@Panelist B:") or to all ("@All:"), and the app numbers it after its author's letter (B1, B2, …).
+ * The panelist it is put to owes it a reply, which cites the number and opens with a verdict
+ * ("Re B1: Not accepted."); the author may answer that once, or withdraw the point. Every panelist
+ * still reads every message: whom a point is put to decides who owes the reply, not who reads it.
+ * `debate`: the turns before this one, as the app reads them (`debateOf`).
+ *
+ * Like the discussion's, the prompt opens with the turn and the panelist's letter, which is how the
+ * CLIs' session files are told apart (transcripts.ts).
  */
 export function debatePrompt(
   question: string,
@@ -359,38 +411,56 @@ export function debatePrompt(
   turn: number,
   turns: number,
   openings: DiscussionAnswer[],
-  talk: DebateMessage[][],
+  debate: DebateRead,
   options: DebateOptions
 ): string {
-  const first = talk.length === 0
-  // The letter to name in the example: another panelist's, not the reader's own.
+  const held = debate.turns.length
+  const first = held === 0
+  const last = turn >= turns
+  // The letter to name in the examples: another panelist's, not the reader's own.
   const example = openings.find((answer) => !answer.own)?.label ?? (label === 'A' ? 'B' : 'A')
+  // The numbers to name in them: a point this panelist owes a reply to, and one of its own that has a reply.
+  // Where there is none, no number is named: one made up could be a point's, and be taken for an instruction.
+  const theirs = owedBy(debate, label)[0]?.id
+  const mine = repliesTo(debate, label, held)[0]?.point.id
   const canCheck = options.research || !!options.inFolder || (options.files?.length ?? 0) > 0
-  const { record, note } = debateRecord(question, openings, talk, options)
+  const { record, note } = debateRecord(question, openings, debate, options)
   const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [], false)
   const points = [
-    ...(first ? [] : ['First answer every point addressed to you in the last turn: rebut it, concede it, or say which part of it you accept.']),
-    `${first ? 'Raise' : 'Then raise'} the points that matter most to the answer, three at most. Pick where another panelist's ${first ? 'answer' : 'answer or message'} differs from yours in what it concludes (its recommendation, its ranking, a number), or where its reasoning has an error, a gap or a claim without support. Say nothing about what you agree with.`,
-    `Address each point to one panelist, in a paragraph of its own that starts with "@Panelist ${example}:". If a point concerns several panelists, address the one who made the claim most plainly.`,
-    'Concede a point only for a reason you can name: the argument or the evidence that shows your reasoning wrong. That other panelists disagree with you, or how many do, is not a reason: panelists can share a mistake. Equally, do not hold on to a point you cannot defend: if you have no answer to an objection, concede it.',
     ...(first
       ? []
-      : ['When you and another panelist have each answered the other on a point and neither has moved, do not argue it again: it stands as a disagreement, and you will name it in your closing statement.']),
+      : [
+          `First reply to every point you owe a reply to: they are listed at the end, under "Points you owe a reply to". Give each reply a paragraph of its own that starts with "Re" and the point's number${theirs ? ` ("Re ${theirs}:")` : ''}, then your verdict as its first words, "Accepted.", "Partly accepted." or "Not accepted.", then the reason: what the point changes in your answer, or why it does not hold.`,
+          `Then read the replies to your own points, listed under "Replies to your points". Where a reply shows your point wrong, withdraw it${mine ? ` ("Re ${mine}: Withdrawn.").` : ': "Re", its number, then "Withdrawn."'} Where it does not, you may answer the reply once${mine ? ` ("Re ${mine}: …")` : ''}, and only with an argument or evidence not yet given. Otherwise leave it: the point stands as a disagreement, and you will name it in your closing statement.`
+        ]),
+    `${first ? 'Raise the' : 'Then raise the new'} points that matter most to the answer, three at most. Pick where another panelist's ${first ? 'answer' : 'answer or message'} differs from yours in what it concludes (its recommendation, its ranking, a number), or where its reasoning has an error, a gap or a claim without support. Say nothing about what you agree with.`,
+    `Put each point to one panelist, in a paragraph of its own that starts with "@Panelist ${example}:". If a point concerns several panelists, put it to the one who made the claim most plainly; if it concerns every other panelist's answer, start it with "@All:" instead. Do not number your points: the app numbers them after your letter (${label}1, ${label}2, …), and the panel cites them by those numbers.`,
+    ...(first
+      ? []
+      : [
+          'You may also reply to a point put to another panelist ("Re" and its number), when you can add an argument or evidence that neither of the two has given. A point put to the whole panel is owed no reply: reply to one only if you do not accept it, or if it changes your answer.'
+        ]),
+    `Accept a point only for a reason you can name: the argument or the evidence that shows your reasoning wrong. That other panelists disagree with you, or how many do, is not a reason: panelists can share a mistake. Equally, do not hold on to what you cannot defend: if you have no answer to a point, accept it.${first ? '' : ' Withdraw a point of yours on the same terms.'}`,
     ...(canCheck ? ['Where a point turns on a fact that can be checked, check it and say what you found, with the source.'] : []),
-    'Keep it short: a few sentences a point, and about 200 words at most in all, unless a calculation or a quoted source needs more.'
+    ...(last
+      ? [`This is the ${turns === 1 ? 'only' : 'last'} turn of the debate: a point you raise now can be answered only in a closing statement, so raise one only if the answer turns on it.`]
+      : []),
+    first
+      ? 'Keep it short: a few sentences a point, and about 200 words at most in all, unless a calculation or a quoted source needs more.'
+      : 'Keep it short: a few sentences a reply or a point, and about 250 words at most in all, unless the replies you owe, a calculation or a quoted source need more.'
   ]
   return `Panel debate, turn ${turn} of at most ${turns}. You are Panelist ${label}. The question: ${question.trim()}
 
 You are one of ${openings.length} experts on a panel debating this question; the panelists are known by letters only. Each panelist first answered the question on its own, without seeing the others. Below are those opening answers, yours included${first ? '' : ', and then the debate so far'}.${note}
 
-This is a debate, not another round of answers. Do not answer the question again and do not restate your answer: when the debate is over, each panelist gives its final answer once, in a closing statement. In each turn every panelist writes at the same time, so a point made in one turn is answered in the next${first ? '; no one has addressed you yet' : ''}.
+The debate runs as the review of a paper does. Each panelist is the author of its own answer and a reviewer of the others': a reviewer puts points to an author, the author replies to each one, accepting it or not and saying why, and the reviewer may answer that reply once. Every panelist reads every message, whoever it is put to. Do not answer the question again and do not restate your answer: when the debate is over, each panelist gives its revised answer once, in a closing statement. In each turn every panelist writes at the same time, so a point put in one turn is replied to in the next${first ? '; no one has put a point to you yet' : ''}.
 
 Write one short message to the panel:
 ${points.map((point) => `- ${point}`).join('\n')}
 
-If ${first ? 'you have no point to raise' : 'no point addressed to you is unanswered and you have no new point to raise'}, reply with the single line "${PASS_LINE}" and nothing else. The debate ends once every panelist does.
+If ${first ? 'you have no point to raise' : 'you owe no reply, no reply to your points calls for an answer and you have no new point to raise'}, reply with the single line "${PASS_LINE}" and nothing else. The debate ends once every panelist does.
 
-${record}
+${record}${first ? '' : `\n\n${turnLists(debate, label)}`}
 
 ---
 ${guidance.join('\n')}`
@@ -401,36 +471,50 @@ ${guidance.join('\n')}`
  * the same time as the others' and unseen by them. It is written as its opening answer with the changes
  * the debate gave a reason for, each with the panelist and the argument that caused it, so an answer
  * moves for a reason and not toward the room. The reasons come first and the answer last, where it runs
- * to the end (`splitClosing`). `keep`: the length to hold the final answer to (`lengthToKeep`).
+ * to the end (`splitClosing`). `keep`: the length to hold the final answer to (`lengthToKeep`). It is
+ * the revised paper with its list of changes (#148): the changes cite the points by their numbers, and
+ * a point the panelist never replied to, having had no turn left or having passed it over, is handed
+ * to it once more, to be weighed now.
  */
 export function closingPrompt(
   question: string,
   label: string,
   openings: DiscussionAnswer[],
-  talk: DebateMessage[][],
+  debate: DebateRead,
   options: DebateOptions & { keep?: string }
 ): string {
-  const held = talk.length
-  const { record, note } = debateRecord(question, openings, talk, options)
+  const held = debate.turns.length
+  const { record, note } = debateRecord(question, openings, debate, options)
+  // The number to name in the example: a point put to this panelist, where there is one.
+  const cited = debate.points.find((point) => point.to === label)?.id ?? `${openings.find((answer) => !answer.own)?.label ?? (label === 'A' ? 'B' : 'A')}1`
+  const owed = owedBy(debate, label)
+  const open = owed.length
+    ? `
+
+<not-replied-to>
+You have not replied to ${owed.length === 1 ? 'this point' : 'these points'} put to you. Weigh ${owed.length === 1 ? 'it' : 'each'} now as you would in a reply, and say what you made of it under "What changed" or "Still disputed":
+${owed.map((point) => owedLine(point, label)).join('\n')}
+</not-replied-to>`
+    : ''
   const length = options.keep ? `as long as your opening answer was: ${options.keep}` : 'as long as your opening answer was'
   const guidance = panelistGuidance(options.research, options.askForRanking, !!options.inFolder, false, options.files ?? [])
   return `Panel debate, closing statement. You are Panelist ${label}. The question: ${question.trim()}
 
-You are one of ${openings.length} experts on a panel that has debated this question for ${held} turn${held === 1 ? '' : 's'}; the panelists are known by letters only. Below are every panelist's opening answer, yours included, and then the whole debate.${note} The debate is over. Give your final answer now: every panelist does so at the same time, and none sees another's closing statement.
+You are one of ${openings.length} experts on a panel that has debated this question for ${held} turn${held === 1 ? '' : 's'}, as the review of a paper runs: the panelists put points to each other's answers and replied to them. The panelists are known by letters only, and each point has a number after its author's letter ([A1], [A2], …). Below are every panelist's opening answer, yours included, and then the whole debate.${note} The debate is over. Give your revised answer now, as your final answer: every panelist does so at the same time, and none sees another's closing statement.
 
 Start from your own opening answer, and change only what the debate gave you a reason to change:
 - A reason is an argument or a piece of evidence from the debate that shows part of your answer wrong or incomplete. That other panelists disagree with you, or how many do, is not a reason: panelists can share a mistake.
-- Where you conceded a point, or had no answer to an objection, change your answer to match. Do not keep what you could not defend.
+- Where you accepted a point, in whole or in part, or had no answer to one, change your answer to match. Do not keep what you could not defend.
 - Take up a point another panelist made only if you now hold it yourself.
 
 Reply in three parts, in this order.
-Under the heading "## What changed", list each change from your opening answer in one line: what changed, and the panelist and the argument that made you change it. If nothing changed, write "Nothing changed."
-Under the heading "## Still disputed", list each point on which you still disagree with another panelist in one line: the point, the panelist, and why you hold your view. If there is none, write "Nothing."
+Under the heading "## What changed", list each change from your opening answer in one line: what changed, and the panelist, the point's number where it has one ("${cited}") and the argument that made you change it. If nothing changed, write "Nothing changed."
+Under the heading "## Still disputed", list each point on which you still disagree with another panelist in one line: the point, with its number where it has one, the panelist, and why you hold your view. If there is none, write "Nothing."
 Under the heading "## Final answer", answer the question in full, so that it can be read on its own without the debate. Keep the form of your opening answer. The final answer by itself, not counting the two lists before it, should be ${length}.
 
 End your reply with one line on its own, "Changed my answer: yes" or "Changed my answer: no". Say yes only if what you conclude changed from your opening answer: your recommendation or verdict, your ranking (an item added, dropped or moved), or a number you gave. Say no if your conclusions stand and you only added detail, took up a supporting point or reworded.
 
-${record}
+${record}${open}
 
 ---
 ${guidance.join('\n')}`
@@ -438,7 +522,7 @@ ${guidance.join('\n')}`
 
 /** A discussion, as the administrator is given it: each round's replies by label, and how it ended. */
 export interface DiscussionHeld {
-  /** Each round held, in order: the replies given in it. In a debate: each turn's messages. */
+  /** Each round held, in order: the replies given in it. In a debate: each turn's messages, every point with its number (`numbered`). */
   turns: { label: string; text: string }[][]
   /** Rounds asked for. In a debate: the most turns it could take. */
   rounds: number
@@ -587,8 +671,8 @@ function debateAtLength(debate: DiscussionHeld, labels: string[], budget: number
     return [
       `## Debate, turn ${i + 1}`,
       i === 0
-        ? 'Each panelist read the opening answers and wrote one short message to the panel, each point addressed to one panelist.'
-        : `Each panelist read the debate up to turn ${i} and wrote again: its answers to the points addressed to it, then its own points.`,
+        ? 'Each panelist read the opening answers and wrote one short message to the panel: its points against the other answers, each put to one panelist ("@Panelist B:") or to all of them ("@All:"). The number in brackets before a point is the app\'s, after its author\'s letter.'
+        : `Each panelist read the debate up to turn ${i} and wrote again: its replies to the points put to it, each under the point's number and with its verdict ("Re A1: Not accepted."), what it made of the replies to its own points, then its new points.`,
       ...messages.filter((message) => !passed(message.text)).map((message) => `### Panelist ${message.label}\n\n${cutToBytes(message.text.trim(), DEBATE_MESSAGE_MAX)}`),
       ...(quiet.length ? [`(${names(quiet)} had nothing to add in this turn.)`] : []),
       ...(missing.length ? [`(${names(missing)} wrote nothing in this turn.)`] : [])
@@ -638,7 +722,7 @@ export function adminPrompt(
   const talk = !discussed
     ? ''
     : debate
-      ? ` Then the panel debated the answers for ${held} turn${held === 1 ? '' : 's'}: in each turn, every panelist wrote one short message at the same time, answering the points addressed to it and raising its own, without answering the question again.${debateEndSentence(discussion!)}`
+      ? ` Then the panel debated the answers for ${held} turn${held === 1 ? '' : 's'}, as the review of a paper runs: in each turn, every panelist wrote one short message at the same time, replying to the points put to its answer and putting its own to the others, without answering the question again.${debateEndSentence(discussion!)}`
       : ` Then the panel discussed the answers for ${held} round${held === 1 ? '' : 's'}: in each round, every panelist read the others' latest answers, replied to them and answered the question again.${discussionEndSentence(discussion!)}`
   const role = meeting
     ? `You are the ADMINISTRATOR of a panel of AI models, and you chair its meeting. The panel has answered the earlier questions below, and you summed up each of those rounds. It has now been asked a follow-up. ${
@@ -672,8 +756,8 @@ ${meeting.earlier
   const finalIs = !debate
     ? "Each panelist's final answer is the revised answer in its last reply, or its opening answer if it gave no reply."
     : discussion!.closing?.length
-      ? 'Each panelist\'s final answer is under "Final answer" in its closing statement. A panelist that gave no closing statement keeps its opening answer, without what it plainly conceded in the debate.'
-      : "No panelist gave a closing statement, so each panelist's final answer is its opening answer, without what it plainly conceded in the debate."
+      ? 'Each panelist\'s final answer is under "Final answer" in its closing statement. A panelist that gave no closing statement keeps its opening answer, without what it plainly accepted or withdrew in the debate.'
+      : "No panelist gave a closing statement, so each panelist's final answer is its opening answer, without what it plainly accepted or withdrew in the debate."
   const answersSection = discussed
     ? `## Opening answers${meeting ? ' to the follow-up' : ''} (identities hidden)
 
@@ -726,7 +810,7 @@ Return one JSON object with these fields:
     !discussed
       ? ''
       : debate
-        ? ' Say how the debate moved the panel: which points were conceded and to whose argument, which panelists changed their answer, and which disagreements still stand after it.'
+        ? ' Say how the debate moved the panel: which points were accepted and on whose argument, which were withdrawn, which panelists changed their answer, and which disagreements still stand after it. Describe a point in words and do not cite its number ("A1"): your reader may not have the numbers at hand.'
         : ' Say how the discussion moved the panel: which panelists changed their view, on what, and whose arguments moved them.'
   } Refer to panelists as "Panelist A" and so on.
 - "disagreements": places where panelists${discussed ? "' final answers" : ''} contradict each other, rank the same factor very differently, or give numbers that differ because they assumed different setups, as {"topic", "detail"}. Use [] if none.

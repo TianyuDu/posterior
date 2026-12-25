@@ -34,6 +34,7 @@ import {
   seatOf
 } from '../shared/types'
 import { PANEL_RUN_ENV } from '../shared/agentProtocol'
+import { debateOf, numbered } from '../shared/debate'
 import { changedAnswer, debateStep, lengthToKeep, passed } from '../shared/discussion'
 import { quickRun } from '../shared/quickTest'
 import { randomUUID } from 'node:crypto'
@@ -59,7 +60,6 @@ import {
   followUpPrompt,
   normalizeReport,
   panelistPrompt,
-  type DebateMessage,
   type DiscussionAnswer,
   type DiscussionHeld,
   type HeardRound
@@ -769,11 +769,9 @@ export class Orchestrator {
     const openings: DiscussionAnswer[] = labels
       .filter(([, id]) => r.panel.includes(id) && hasAnswer(r.agents[id]))
       .map(([l, id]) => ({ label: l, own: id === seatId, text: r.agents[id]!.text }))
-    // The turns before this stage: the closing statements come after them all, and none reads another's.
-    const talk: DebateMessage[][] = (r.discussion ?? [])
-      .slice(0, turn - 1)
-      .filter((stage) => !stage.closing)
-      .map((stage) => labels.filter(([, id]) => hasAnswer(stage.agents[id])).map(([l, id]) => ({ label: l, own: id === seatId, text: stage.agents[id]!.text })))
+    // The turns before this stage, as the app reads them: every point with its number (#148). The
+    // closing statements come after them all, and none reads another's.
+    const talk = debateOf({ labels: run.labels, discussion: (r.discussion ?? []).slice(0, turn - 1) })
     const hearing: Hearing = round === 0 ? 'own' : run.followUps![round - 1].hearing
     const options = {
       research: run.research,
@@ -937,6 +935,8 @@ export class Orchestrator {
     const debate = r.discussStyle === 'debate'
     const turns = (r.discussion ?? []).filter((turn) => !turn.closing)
     const said = (turn: DiscussionTurn) => answered.filter(([, id]) => hasAnswer(turn.agents[id])).map(([label, id]) => ({ label, text: turn.agents[id]!.text }))
+    // A debate's messages, as the panelists read them: every point with its number, which the replies cite (#148).
+    const messages = () => debateOf({ labels: run.labels, discussion: turns }).turns.map((turn) => turn.map((message) => ({ label: message.label, text: numbered(message) })))
     // The closing statements, once they were asked for: none, if no panelist came to give one.
     const closing = r.discussion?.find((turn) => turn.closing)
     const discussion: DiscussionHeld | undefined =
@@ -944,7 +944,7 @@ export class Orchestrator {
         ? {
             rounds: Math.max(turns.length, r.discuss ?? 0),
             end: r.discussionEnd,
-            turns: turns.map(said),
+            turns: debate ? messages() : turns.map(said),
             ...(debate ? { style: 'debate' as const } : {}),
             ...(debate && closing ? { closing: said(closing) } : {})
           }

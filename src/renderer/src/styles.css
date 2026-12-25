@@ -2477,6 +2477,402 @@ kbd {
   }
 }
 
+/* A debate's points and replies (#148). A message of a debate is shown in its parts: a point under
+   its number and the panelist it was put to, a reply under the point it answers. */
+.chat-point {
+  margin: 0 -8px;
+  padding: 4px 8px 6px;
+  border-radius: var(--radius-s);
+}
+
+.chat-point + .chat-point,
+.chat-body .md + .chat-point {
+  margin-top: 4px;
+}
+
+/* The point or reply just jumped to stands out for a moment. */
+.chat-point.shown {
+  animation: point-shown 2s ease-out;
+}
+
+@keyframes point-shown {
+  0%,
+  45% {
+    background: var(--active);
+  }
+}
+
+.chat-thread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 3px;
+}
+
+.thread-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 8px;
+  border: none;
+  border-radius: var(--capsule);
+  background: var(--well);
+  color: var(--text-2);
+  font: 11px var(--font);
+  white-space: nowrap;
+}
+
+.thread-chip b {
+  color: var(--text);
+  font: 600 10.5px var(--mono);
+}
+
+button.thread-chip:hover,
+button.thread-state:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* What came of a point: an arrow drawn as in the graph, and its name. */
+.thread-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 6px;
+  border: none;
+  border-radius: var(--capsule);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-2);
+  font: 10.5px var(--font);
+  white-space: nowrap;
+}
+
+/* Who addressed whom: the graph of a debate's points (#148). An arrow per point, in ink only, since
+   the app keeps colour for the agents: three steps for how far a point was accepted (an ordinal
+   ramp, checked for both surfaces), dashes for one with no reply, dots for one withdrawn. */
+.chat {
+  --dg-3: #1c1c1e;
+  --dg-2: #6c6c76;
+  --dg-1: #a8a8b2;
+}
+
+.debate-graph {
+  margin: 8px 0 2px;
+  padding: 8px 12px 10px;
+  border-radius: var(--radius-m);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.dg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 26px;
+}
+
+.dg-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 2px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: 600 12.5px var(--font);
+}
+
+.dg-fold:hover {
+  background: var(--hover);
+}
+
+.dg-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 28px;
+}
+
+.dg-plot {
+  position: relative;
+  flex: 1 1 380px;
+  max-width: 560px;
+  min-width: 0;
+}
+
+.dg-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+}
+
+.dg-edge {
+  color: var(--dg-2);
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.15s;
+}
+
+.dg-edge.accepted {
+  color: var(--dg-3);
+}
+
+.dg-edge.partly,
+.dg-edge.answered,
+.dg-edge.unanswered,
+.dg-edge.open {
+  color: var(--dg-2);
+}
+
+.dg-edge.rejected,
+.dg-edge.withdrawn {
+  color: var(--dg-1);
+}
+
+/* --w: how heavy a state's line is; --more: what an arrow that stands for several points adds to it. */
+.dg-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc((var(--w, 2) + var(--more, 0)) * 1px);
+  stroke-linecap: round;
+}
+
+.dg-edge.unanswered,
+.dg-edge.open {
+  --w: 1.5;
+}
+
+.dg-edge.unanswered .dg-line,
+.dg-edge.open .dg-line {
+  stroke-dasharray: 5 4;
+}
+
+.dg-edge.answered {
+  --w: 1.5;
+}
+
+.dg-edge.answered .dg-line {
+  stroke-dasharray: 9 3 1.5 3;
+}
+
+.dg-edge.withdrawn {
+  --w: 1.75;
+}
+
+.dg-edge.withdrawn .dg-line {
+  stroke-dasharray: 0.1 4.4;
+}
+
+.dg-arrowhead {
+  fill: currentColor;
+}
+
+/* A point's number on its arrow, in the text ink, on a chip that parts the lines under it. */
+.dg-number-back {
+  fill: var(--surface-2);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.dg-number {
+  fill: var(--text-2);
+  font: 600 9px var(--mono);
+}
+
+.dg-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  stroke-linecap: round;
+  pointer-events: stroke;
+}
+
+.dg-edge.hot .dg-line {
+  stroke-width: calc((3 + var(--more, 0)) * 1px);
+}
+
+.dg-edge.hot .dg-number {
+  fill: var(--text);
+}
+
+.dg-edge:focus-visible .dg-hit {
+  stroke: var(--ring);
+}
+
+.dg-edge.dim,
+.dg-node.dim,
+.dg-hub.dim {
+  opacity: 0.22;
+}
+
+.dg-node,
+.dg-hub {
+  transition: opacity 0.15s;
+}
+
+.dg-node circle {
+  fill: var(--agent);
+}
+
+.dg-letter {
+  fill: #fff;
+  font: 600 12px var(--mono);
+}
+
+.dg-name {
+  fill: var(--text);
+  font: 500 11.5px var(--font);
+}
+
+.dg-detail {
+  fill: var(--text-3);
+  font: 10px var(--mono);
+}
+
+.dg-hub circle {
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.dg-hub text {
+  fill: var(--text-2);
+  font: 600 9.5px var(--font);
+}
+
+/* An arrow's note: its point and what was replied. It opens beside the picture, where the legend
+   is, so that it hides no arrow; the legend makes way while it is read. */
+.dg-side.reading .dg-legend,
+.dg-side.reading .dg-caption {
+  visibility: hidden;
+}
+
+.dg-tip {
+  position: absolute;
+  z-index: 30;
+  top: -10px;
+  right: -8px;
+  left: -14px;
+  padding: 10px 14px 11px;
+  border-radius: var(--radius-m);
+  background: var(--glass-float);
+  backdrop-filter: var(--frost);
+  box-shadow: var(--rim), var(--edge), var(--shadow-m);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.dg-tip p {
+  margin: 6px 0 0;
+}
+
+.dg-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dg-tip-id {
+  font: 600 12px var(--mono);
+}
+
+.dg-tip-count {
+  font-weight: 600;
+}
+
+.dg-tip-turn {
+  color: var(--text-3);
+}
+
+.dg-tip-who {
+  margin-top: 5px;
+  font-weight: 600;
+}
+
+.dg-tip-reply {
+  color: var(--text-2);
+}
+
+.dg-tip-reply b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dg-tip-foot {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.dg-side {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 300px;
+}
+
+.dg-legend {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.dg-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dg-legend li.none {
+  opacity: 0.5;
+}
+
+/* A sample of an arrow, in the legend and beside a state's name: drawn as one, and nothing to click. */
+.dg-legend svg,
+.thread-state svg {
+  flex: none;
+  overflow: visible;
+  cursor: inherit;
+}
+
+.dg-legend-count {
+  margin-left: auto;
+  color: var(--text);
+  font: 11.5px var(--mono);
+}
+
+.dg-caption {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  .chat {
+    --dg-3: #f2f2f4;
+    --dg-2: #a2a2ac;
+    --dg-1: #666670;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-point.shown {
+    animation: none;
+    background: var(--active);
+  }
+}
+
 /* Why the discussion stopped before the rounds asked for. */
 .discussion-end {
   margin: 14px 2px 0;

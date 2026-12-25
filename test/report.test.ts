@@ -13,6 +13,7 @@ import {
   panelistPrompt
 } from '../src/main/prompts'
 import { CONSENSUS_LEVELS } from '../src/shared/consensus'
+import { numbered, readDebate } from '../src/shared/debate'
 import { labels } from './helpers'
 
 const PANEL = ['A', 'B', 'C']
@@ -216,45 +217,106 @@ describe('the prompts of a debate (#146)', () => {
     { label: 'B', own: true, text: 'OPENING B: do not.' },
     { label: 'C', own: false, text: 'OPENING C: one day.' }
   ]
-  const talk = [
-    [
-      { label: 'A', text: '@Panelist B: MESSAGE A1 on attrition.' },
-      { label: 'B', own: true, text: '@Panelist A: MESSAGE B1 on commutes.' },
-      { label: 'C', text: 'Nothing to add.' }
-    ]
+  // Turn 1, the reviews: A and B each put a point to the other; C passes.
+  const reviews = [
+    { label: 'A', text: '@Panelist B: MESSAGE A1 on attrition.' },
+    { label: 'B', text: '@Panelist A: MESSAGE B1 on commutes.' },
+    { label: 'C', text: 'Nothing to add.' }
   ]
+  // Turn 2, the rebuttals: B accepts A's point, A does not accept B's, and C puts a point to all.
+  const rebuttals = [
+    { label: 'A', text: 'Re B1: Not accepted. REPLY A on commutes.' },
+    { label: 'B', text: 'Re A1: Accepted. REPLY B on attrition.' },
+    { label: 'C', text: '@All: POINT C1 on cost.' }
+  ]
+  const none = readDebate([], PANEL)
+  const talk = readDebate([reviews], PANEL)
+  /** A debate's turns as the administrator is given them. */
+  const heard = talk.turns.map((messages) => messages.map((message) => ({ label: message.label, text: numbered(message) })))
+  const openingsOf = (label: string) => openings.map((answer) => ({ ...answer, own: answer.label === label }))
 
   test('each prompt differs per panelist, per turn and from the closing statement within the 160 characters the readers compare', () => {
     const starts = new Set<string>()
     const panel = labels(6)
     for (const label of panel) {
-      for (let turn = 1; turn <= 12; turn++) starts.add(debatePrompt(question.repeat(5), label, turn, 12, openings, [], plain).slice(0, 160))
+      for (let turn = 1; turn <= 12; turn++) starts.add(debatePrompt(question.repeat(5), label, turn, 12, openings, none, plain).slice(0, 160))
       starts.add(closingPrompt(question.repeat(5), label, openings, talk, plain).slice(0, 160))
       starts.add(discussionPrompt(question.repeat(5), label, 1, 12, openings, plain).slice(0, 160))
     }
     assert.equal(starts.size, 6 * 14)
   })
 
-  test('the first turn raises points; nobody has been addressed yet', () => {
-    const prompt = debatePrompt(question, 'B', 1, 4, openings, [], plain)
+  test('the first turn raises points; nobody has been put one yet', () => {
+    const prompt = debatePrompt(question, 'B', 1, 4, openings, none, plain)
     assert.ok(prompt.startsWith('Panel debate, turn 1 of at most 4. You are Panelist B. The question: Should a company'))
     assert.ok(prompt.includes('<answer from="Panelist B, you">\nOPENING B: do not.\n</answer>'))
     assert.ok(prompt.includes('<answer from="Panelist A">\nOPENING A: require them.\n</answer>'))
-    assert.ok(!prompt.includes('<debate>'))
-    assert.ok(!prompt.includes('First answer every point addressed to you'))
+    assert.ok(!prompt.includes('<debate>') && !prompt.includes('<your-turn>'))
+    assert.ok(!prompt.includes('First reply to every point you owe a reply to') && !prompt.includes('Withdraw'))
     assert.ok(prompt.includes('If you have no point to raise, reply with the single line "Nothing to add."'))
     // The example names another panelist, never the reader.
     assert.ok(prompt.includes('"@Panelist A:"'))
+    assert.ok(!prompt.includes('turn of the debate:'))
   })
 
-  test('a later turn answers what was addressed to it first, and reads the whole debate', () => {
+  test('it runs as the review of a paper: the app numbers the points, a point may go to all, and everyone reads everything (#148)', () => {
+    const prompt = debatePrompt(question, 'B', 1, 4, openings, none, plain)
+    assert.ok(prompt.includes('The debate runs as the review of a paper does.'))
+    assert.ok(prompt.includes('Every panelist reads every message, whoever it is put to.'))
+    assert.ok(prompt.includes('start it with "@All:" instead'))
+    assert.ok(prompt.includes('Do not number your points: the app numbers them after your letter (B1, B2, …)'))
+  })
+
+  test('a later turn replies to what it owes first, by number and with a verdict, and reads the whole debate', () => {
     const prompt = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
-    assert.ok(prompt.includes('- First answer every point addressed to you in the last turn'))
-    assert.ok(prompt.includes('<turn number="1">\n<message from="Panelist A">\n@Panelist B: MESSAGE A1 on attrition.\n</message>'))
-    assert.ok(prompt.includes('<message from="Panelist B, you">'))
+    assert.ok(prompt.includes('- First reply to every point you owe a reply to'))
+    // The example cites the point this panelist owes a reply to.
+    assert.ok(prompt.includes('("Re A1:"), then your verdict as its first words, "Accepted.", "Partly accepted." or "Not accepted."'))
+    // Every point carries the number the app gave it.
+    assert.ok(prompt.includes('<turn number="1">\n<message from="Panelist A">\n[A1] @Panelist B: MESSAGE A1 on attrition.\n</message>'))
+    assert.ok(prompt.includes('<message from="Panelist B, you">\n[B1] @Panelist A: MESSAGE B1 on commutes.\n</message>'))
     assert.ok(prompt.includes('<message from="Panelist C">\nNothing to add.\n</message>'))
-    assert.ok(prompt.includes('how many do, is not a reason'))
-    assert.ok(prompt.includes('If no point addressed to you is unanswered and you have no new point to raise'))
+    assert.ok(prompt.includes('how many do, is not a reason') && prompt.includes('Withdraw a point of yours on the same terms.'))
+    assert.ok(prompt.includes('If you owe no reply, no reply to your points calls for an answer and you have no new point to raise'))
+  })
+
+  test('a panelist is handed the points it owes a reply to, and what came back on its own (#148)', () => {
+    const prompt = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
+    assert.ok(
+      prompt.includes('<your-turn>\nPoints you owe a reply to:\n- [A1] from Panelist A, turn 1: MESSAGE A1 on attrition.\n\nReplies to your points in turn 1:\n- None.\n</your-turn>\n\n---')
+    )
+    // C was put no point and raised none.
+    assert.ok(debatePrompt(question, 'C', 2, 4, openingsOf('C'), talk, plain).includes('Points you owe a reply to:\n- None.\n\nReplies to your points in turn 1:\n- None.\n</your-turn>'))
+
+    // After the rebuttals: B has replied, its own point was not accepted, and C put a point to all.
+    const later = readDebate([reviews, rebuttals], PANEL)
+    const third = debatePrompt(question, 'B', 3, 4, openings, later, plain)
+    assert.ok(
+      third.includes(
+        'Points you owe a reply to:\n- None.\n\nReplies to your points in turn 2:\n- [B1], which you put to Panelist A. Panelist A replied: Not accepted. REPLY A on commutes.\n\nPoints put to the whole panel in turn 2, which no one owes a reply to:\n- [C1] from Panelist C: POINT C1 on cost.\n</your-turn>'
+      )
+    )
+    assert.ok(third.includes('("Re B1: Withdrawn.")') && third.includes('("Re B1: …")'))
+    assert.ok(third.includes('<message from="Panelist C">\n[C1] @All: POINT C1 on cost.\n</message>'))
+    assert.ok(third.includes('<message from="Panelist A">\nRe B1: Not accepted. REPLY A on commutes.\n</message>'))
+    // C put its point to all in turn 2, so nothing has come back on it yet.
+    assert.ok(debatePrompt(question, 'C', 3, 4, openingsOf('C'), later, plain).includes('Replies to your points in turn 2:\n- None.'))
+
+    // B argues on, so A owes a second reply, and is shown what B answered.
+    const again = readDebate([reviews, rebuttals, [{ label: 'B', text: 'Re B1: AGAIN B on commutes.' }]], PANEL)
+    const fourth = debatePrompt(question, 'A', 4, 4, openingsOf('A'), again, plain)
+    assert.ok(fourth.includes('Points you owe a reply to:\n- [B1] from Panelist B. You replied in turn 2, and Panelist B answered in turn 3: AGAIN B on commutes.'))
+    // A long point is cut in the list; the debate above holds it whole.
+    const long = readDebate([[{ label: 'A', text: `@Panelist B: ${'word '.repeat(200)}END` }]], PANEL)
+    const cut = debatePrompt(question, 'B', 2, 4, openings, long, plain)
+    assert.ok(cut.includes('word word …\n') && cut.includes('word END\n</message>'))
+  })
+
+  test('the last turn says that a new point can only be answered in a closing statement', () => {
+    const later = readDebate([reviews, rebuttals], PANEL)
+    assert.ok(debatePrompt(question, 'B', 4, 4, openings, later, plain).includes('- This is the last turn of the debate: a point you raise now can be answered only in a closing statement'))
+    assert.ok(!debatePrompt(question, 'B', 3, 4, openings, later, plain).includes('turn of the debate:'))
+    assert.ok(debatePrompt(question, 'B', 1, 1, openings, none, plain).includes('- This is the only turn of the debate:'))
   })
 
   test('a message is not an answer: no ranking, no table of numbers, and no answering again', () => {
@@ -273,22 +335,39 @@ describe('the prompts of a debate (#146)', () => {
     const order = ['## What changed', '## Still disputed', '## Final answer', 'Changed my answer: yes'].map((part) => prompt.indexOf(part))
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), String(order))
     assert.ok(prompt.includes('as long as your opening answer was: between about 450 and 600 words'))
-    assert.ok(prompt.includes('debated this question for 1 turn;'))
+    assert.ok(prompt.includes('debated this question for 1 turn, as the review of a paper runs'))
     assert.ok(prompt.includes('none sees another'))
-    assert.ok(prompt.includes('MESSAGE A1 on attrition.') && prompt.includes('OPENING C: one day.'))
+    assert.ok(prompt.includes('[A1] @Panelist B: MESSAGE A1 on attrition.') && prompt.includes('OPENING C: one day.'))
     // It is an answer, so it is asked for as one.
     assert.ok(prompt.includes('numbered list') && prompt.includes('a low, a most likely and a high value'))
   })
 
+  test('the closing statement cites the points by number, and is handed the points never replied to (#148)', () => {
+    const prompt = closingPrompt(question, 'B', openings, talk, plain)
+    assert.ok(prompt.includes('the panelist, the point\'s number where it has one ("A1") and the argument that made you change it'))
+    assert.ok(prompt.includes('Where you accepted a point, in whole or in part, or had no answer to one, change your answer to match.'))
+    assert.ok(
+      prompt.includes(
+        '<not-replied-to>\nYou have not replied to this point put to you. Weigh it now as you would in a reply, and say what you made of it under "What changed" or "Still disputed":\n- [A1] from Panelist A, turn 1: MESSAGE A1 on attrition.\n</not-replied-to>\n\n---'
+      )
+    )
+    // Once replied to, nothing is handed over; nor to a panelist that was put no point.
+    assert.ok(!closingPrompt(question, 'B', openings, readDebate([reviews, rebuttals], PANEL), plain).includes('<not-replied-to>'))
+    assert.ok(!closingPrompt(question, 'C', openingsOf('C'), talk, plain).includes('<not-replied-to>'))
+  })
+
   test('a long debate leaves out its oldest turns, never the last two', () => {
-    const turns = Array.from({ length: 6 }, (_, i) => [{ label: 'A', text: `TURN ${i + 1} ${'x'.repeat(900)}` }])
+    const turns = readDebate(
+      Array.from({ length: 6 }, (_, i) => [{ label: 'A', text: `TURN ${i + 1} ${'x'.repeat(900)}` }]),
+      PANEL
+    )
     assert.ok(debateTalk(turns).includes('TURN 1 ') && !debateTalk(turns).includes('left out'))
-    const fitted = debateTalk(turns, 3200)
+    const fitted = debateTalk(turns, 'A', 3200)
     assert.ok(fitted.includes('(Turns 1 to 3 are left out for length.)'), fitted.slice(0, 80))
     assert.ok(!fitted.includes('TURN 3 ') && fitted.includes('TURN 4 ') && fitted.includes('TURN 6 '))
-    const tight = debateTalk(turns, 10)
+    const tight = debateTalk(turns, 'A', 10)
     assert.ok(tight.includes('(Turns 1 to 4 are left out for length.)') && tight.includes('TURN 5 ') && tight.includes('TURN 6 '))
-    assert.equal(debateTalk([]), '')
+    assert.equal(debateTalk(none), '')
   })
 
   test('the administrator reads the turns, who passed and the closing statements, and where the final answers are', () => {
@@ -297,32 +376,40 @@ describe('the prompts of a debate (#146)', () => {
       style: 'debate',
       rounds: 4,
       end: 'settled',
-      turns: [talk[0].map(({ label, text }) => ({ label, text })), [{ label: 'A', text: 'Nothing to add.' }, { label: 'B', text: 'Nothing to add.' }]],
+      turns: [heard[0], [{ label: 'A', text: 'Nothing to add.' }, { label: 'B', text: 'Nothing to add.' }]],
       closing: [{ label: 'A', text: '## Final answer\nCLOSING A' }, { label: 'B', text: '## Final answer\nCLOSING B' }]
     })
-    assert.ok(prompt.includes('Then the panel debated the answers for 2 turns'))
+    assert.ok(prompt.includes('Then the panel debated the answers for 2 turns, as the review of a paper runs'))
     assert.ok(prompt.includes('It ended after turn 2 of at most 4, because no panelist had anything more to add.'))
-    assert.ok(prompt.includes('## Debate, turn 1') && prompt.includes('### Panelist A\n\n@Panelist B: MESSAGE A1 on attrition.'))
+    // The points carry their numbers, which the replies cite; the summary is asked to do without them.
+    assert.ok(prompt.includes('## Debate, turn 1') && prompt.includes('### Panelist A\n\n[A1] @Panelist B: MESSAGE A1 on attrition.'))
+    assert.ok(prompt.includes("The number in brackets before a point is the app's") && prompt.includes('do not cite its number ("A1")'))
     assert.ok(prompt.includes('(Panelist C had nothing to add in this turn.)'))
     assert.ok(prompt.includes('(Panelist A, Panelist B had nothing to add in this turn.)') && prompt.includes('(Panelist C wrote nothing in this turn.)'))
     assert.ok(prompt.includes('## Closing statements') && prompt.includes('### Panelist B\n\n## Final answer\nCLOSING B'))
     assert.ok(prompt.includes('(Panelist C gave no closing statement.)'))
-    assert.ok(prompt.includes('is under "Final answer" in its closing statement. A panelist that gave no closing statement keeps its opening answer, without what it plainly conceded in the debate.'))
+    assert.ok(
+      prompt.includes(
+        'is under "Final answer" in its closing statement. A panelist that gave no closing statement keeps its opening answer, without what it plainly accepted or withdrew in the debate.'
+      )
+    )
     assert.ok(prompt.includes('1 for the first turn of the debate') && prompt.includes('which disagreements still stand after it'))
     assert.ok(!prompt.includes('round of discussion') && !prompt.includes('Revised answer'))
   })
 
   test('a debate cut short before its closing statements says so', () => {
     const answers = openings.map(({ label, text }) => ({ label, text }))
-    const prompt = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 4, end: 'summarized', turns: [talk[0].map(({ label, text }) => ({ label, text }))] })
+    const prompt = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 4, end: 'summarized', turns: [heard[0]] })
     assert.ok(prompt.includes('It was cut short in turn 1, when the user asked for your summary'))
     assert.ok(prompt.includes('No closing statements were given.') && !prompt.includes('## Closing statements'))
-    assert.ok(prompt.includes("No panelist gave a closing statement, so each panelist's final answer is its opening answer, without what it plainly conceded in the debate."))
+    assert.ok(
+      prompt.includes("No panelist gave a closing statement, so each panelist's final answer is its opening answer, without what it plainly accepted or withdrew in the debate.")
+    )
   })
 
   test('closing statements asked for and cut short before any was given: the turns were whole, and no statement is listed', () => {
     const answers = openings.map(({ label, text }) => ({ label, text }))
-    const turns = [talk[0].map(({ label, text }) => ({ label, text }))]
+    const turns = [heard[0]]
     const stopped = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 1, end: 'stopped', turns, closing: [] })
     assert.ok(stopped.includes('The panelists were then asked for their closing statements, but the user stopped every panelist before any was given.'))
     // The turn itself was not cut short, so the prompt must not say it was.

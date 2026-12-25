@@ -100,7 +100,7 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
           !rounds
             ? "No discussion: each panelist answers once, on its own, and the administrator sums up. Click to have them discuss or debate each other's answers first, for hard questions."
             : debate
-              ? `Debate: once they have answered on their own, the panelists debate, anonymously, for up to ${turnsText(rounds)}. In each turn every panelist writes one short message at the same time: it answers the points addressed to it and raises its own, each addressed to one panelist, without answering the question again. It ends once no one has anything to add. Then each gives its final answer once, in a closing statement, and the administrator sums up. Each turn asks every model again, and the closing statements once more, so it takes longer and uses more of your plans. Click to change.`
+              ? `Debate: once they have answered on their own, the panelists debate, anonymously, for up to ${turnsText(rounds)}, as a paper is reviewed. In each turn every panelist writes one short message at the same time: it replies to the points put to its answer, accepting each or not, and puts its own to the others, each to one panelist or to all, without answering the question again. The app numbers the points, and the replies cite them. It ends once no one has anything to add. Then each gives its revised answer once, in a closing statement, and the administrator sums up. Each turn asks every model again, and the closing statements once more, so it takes longer and uses more of your plans. Click to change.`
               : `Discussion: once they have answered on their own, the panelists read each other's answers, anonymously, reply and answer again, for up to ${roundsText(rounds)}, before the administrator sums up. It ends early once a round changes no one's answer. Each round asks every model again, so it takes longer and uses more of your plans. Click to change.`
         }
       >
@@ -125,7 +125,7 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
               role="radio"
               aria-checked={debate}
               className={debate ? 'on' : ''}
-              title="The panelists exchange short messages, each point addressed to one panelist, who answers it in the next turn. Each gives its final answer once, at the end."
+              title="As a paper is reviewed: the panelists put numbered points to each other's answers, and each replies to the points put to it, accepting them or not. Each gives its revised answer once, at the end."
               onClick={() => chooseStyle('debate')}
             >
               <Swords size={13} /> Debate
@@ -133,7 +133,7 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
           </div>
           <p className="discuss-style-note">
             {debate
-              ? 'Short messages, each point to one panelist, who must answer it. Final answers come at the end.'
+              ? 'As a paper is reviewed: numbered points, a reply to each, and revised answers at the end.'
               : "In each round every panelist reads the others' latest answers, replies and answers again."}
           </p>
           <div className="discuss-value">

@@ -75,7 +75,7 @@ function DiscussionMeta({ discuss, style }: { discuss?: number; style?: DiscussS
     return (
       <span
         className="meta-chip"
-        title={`Once they had answered on their own, the panelists debated, anonymously, for up to ${discuss} turn${discuss === 1 ? '' : 's'}: in each turn every panelist wrote one short message, answering the points addressed to it and raising its own. Then each gave its final answer in a closing statement, and the administrator summed up. A debate ends early once no panelist has anything to add.`}
+        title={`Once they had answered on their own, the panelists debated, anonymously, for up to ${discuss} turn${discuss === 1 ? '' : 's'}, as a paper is reviewed: in each turn every panelist wrote one short message, replying to the points put to its answer and putting its own to the others. Then each gave its revised answer in a closing statement, and the administrator summed up. A debate ends early once no panelist has anything to add.`}
       >
         <MessagesSquare size={12} />
         Debate · up to {discuss} turn{discuss === 1 ? '' : 's'}
@@ -457,8 +457,8 @@ function StageSection({ run, round, turn, rounds, over, live, openTerminals, now
               kind === 'closing'
                 ? "Each panelist gave its final answer once, without seeing the others' closing statements: what it changed from its opening answer and why, what it still disputes, then the answer"
                 : turn === 1
-                  ? "Each panelist read the others' answers, anonymously, and wrote one short message: its points, each addressed to one panelist"
-                  : `Each panelist read the debate up to turn ${turn - 1}, answered the points addressed to it and raised its own`
+                  ? "Each panelist read the others' answers, anonymously, and wrote one short message: its points, each put to one panelist or to all"
+                  : `Each panelist read the debate up to turn ${turn - 1}, replied to the points put to it and raised its own`
             }
           >
             <MessagesSquare size={13} />

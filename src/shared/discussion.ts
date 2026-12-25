@@ -93,16 +93,18 @@ export const PASS_LINE = 'Nothing to add.'
 
 /**
  * Whether a message in a debate is a pass: "Nothing to add.", however it is set off, by itself or with
- * one short remark, and with no point addressed to anyone. A message that opens with those words and
- * goes on to argue is not one, so a debate never ends on it.
+ * one short remark, and with no point put to anyone and no reply to one (#148). A message that opens
+ * with those words and goes on to argue is not one, so a debate never ends on it.
  */
 export function passed(text: string): boolean {
   const whole = text.trim()
-  if (!whole || whole.length > 200 || /@\s*panelist\b/i.test(whole)) return false
+  if (!whole || whole.length > 200 || /@\s*(?:panelist|all|everyone)\b/i.test(whole)) return false
   const lines = whole
     .split('\n')
     .map((line) => line.replace(/^[\s>*_`#-]+/, '').trim())
     .filter(Boolean)
+  // "Re B1: Accepted." is a reply, whatever stands before it.
+  if (lines.some((line) => /^re(?:ply)?(?:\s+to)?\s*:?\s*\[?[a-z]\s?-?\d/i.test(line))) return false
   return lines.length <= 2 && /^(?:i\s+have\s+|i['’]ve\s+)?nothing\s+(?:more\s+|further\s+|else\s+)?to\s+add\b/i.test(lines[0] ?? '')
 }
 
