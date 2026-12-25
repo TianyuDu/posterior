@@ -12,6 +12,7 @@ import {
   roundOf,
   roundsOf,
   runStatus,
+  stageKind,
   stageOf,
   stageView,
   stagesOf,
@@ -33,7 +34,7 @@ import {
   seatOf
 } from '../shared/types'
 import { PANEL_RUN_ENV } from '../shared/agentProtocol'
-import { changedAnswer, lengthToKeep } from '../shared/discussion'
+import { changedAnswer, debateStep, lengthToKeep, passed } from '../shared/discussion'
 import { quickRun } from '../shared/quickTest'
 import { randomUUID } from 'node:crypto'
 import {
@@ -52,10 +53,13 @@ import { startProcess, type ProcessHandle, type ProcessResult } from './process'
 import {
   adminPrompt,
   adminSchema,
+  closingPrompt,
+  debatePrompt,
   discussionPrompt,
   followUpPrompt,
   normalizeReport,
   panelistPrompt,
+  type DebateMessage,
   type DiscussionAnswer,
   type DiscussionHeld,
   type HeardRound
@@ -318,6 +322,8 @@ export class Orchestrator {
       adminEffort: input.admin.effort,
       admin: null,
       ...(discuss > 0 ? { discuss } : {}),
+      // Missing: in rounds, as every panel before #146 was.
+      ...(discuss > 0 && input.discussStyle === 'debate' ? { discussStyle: 'debate' as const } : {}),
       ...(input.startedBy === 'agent' ? { startedBy: 'agent' as const } : {})
     }
     for (const id of panel) run.agents[id] = newAgentRun(seats[id].agent)
@@ -381,6 +387,7 @@ export class Orchestrator {
       adminEffort: chair.adminEffort ?? '',
       admin: null,
       ...(discuss > 0 ? { discuss } : {}),
+      ...(discuss > 0 && input.discussStyle === 'debate' ? { discussStyle: 'debate' as const } : {}),
       ...(input.startedBy === 'agent' ? { startedBy: 'agent' as const } : {})
     }
     for (const id of asked) followUp.agents[id] = newAgentRun(seatOf(run, id).agent)
@@ -635,7 +642,10 @@ export class Orchestrator {
     return state
   }
 
-  /** A seat answers at one stage of a round: its opening answer (`turn` 0), or its reply in round `turn` of the discussion. */
+  /**
+   * A seat answers at one stage of a round: its opening answer (`turn` 0), or its reply in round `turn` of
+   * the discussion; in a debate, its message in that turn, or its closing statement.
+   */
   private runPanelist(state: ActiveRun, seatId: string, round: number, turn = 0): Promise<void> {
     return this.working(state, () => this.panelistTurn(state, seatId, round, turn))
   }
@@ -660,7 +670,9 @@ export class Orchestrator {
         role: 'panelist',
         prompt:
           turn > 0
-            ? this.discussionPromptFor(run, seatId, round, turn, settings)
+            ? stageKind(r, turn) === 'round'
+              ? this.discussionPromptFor(run, seatId, round, turn, settings)
+              : this.debatePromptFor(run, seatId, round, turn, settings)
             : round === 0
               ? panelistPrompt(run.question, run.research, settings.askForRanking, !!run.folder, !!run.reportsDir, files)
               : this.followUpPromptFor(run, seatId, round, settings),
@@ -745,15 +757,50 @@ export class Orchestrator {
   }
 
   /**
+   * A stage of a debate as one seat is asked it: every seat's opening answer, its own included, and
+   * every message of the turns before, under the panel's anonymous labels; then one message to write
+   * or, in the closing stage, its final answer. In a follow-up, the earlier rounds come too, as the
+   * follow-up's hearing says.
+   */
+  private debatePromptFor(run: Run, seatId: string, round: number, turn: number, settings: Settings): string {
+    const r = roundOf(run, round)!
+    const labels = labelsInOrder(run)
+    const label = labels.find(([, id]) => id === seatId)?.[0] ?? '?'
+    const openings: DiscussionAnswer[] = labels
+      .filter(([, id]) => r.panel.includes(id) && hasAnswer(r.agents[id]))
+      .map(([l, id]) => ({ label: l, own: id === seatId, text: r.agents[id]!.text }))
+    // The turns before this stage: the closing statements come after them all, and none reads another's.
+    const talk: DebateMessage[][] = (r.discussion ?? [])
+      .slice(0, turn - 1)
+      .filter((stage) => !stage.closing)
+      .map((stage) => labels.filter(([, id]) => hasAnswer(stage.agents[id])).map(([l, id]) => ({ label: l, own: id === seatId, text: stage.agents[id]!.text })))
+    const hearing: Hearing = round === 0 ? 'own' : run.followUps![round - 1].hearing
+    const options = {
+      research: run.research,
+      askForRanking: settings.askForRanking,
+      inFolder: !!run.folder,
+      files: attachedPaths(run),
+      earlier: round === 0 ? [] : this.heardRounds(run, seatId, round, hearing),
+      hearing
+    }
+    if (stageKind(r, turn) === 'closing') {
+      // Its final answer is held to the length of the answer it opened with, as a revised answer is (#136).
+      return closingPrompt(r.question, label, openings, talk, { ...options, keep: lengthToKeep(r.agents[seatId]?.text ?? '') })
+    }
+    return debatePrompt(r.question, label, turn, Math.max(turn, r.discuss ?? 0), openings, talk, options)
+  }
+
+  /**
    * A panel that saves reports: write this seat's answer to its file. Called each
    * time the answer is set, and at no other time, so a file edited by hand is
    * only replaced when the panelist itself has said something new. Follow-ups
    * are not saved: the reports hold the answers to the panel's question. A reply
-   * in the panel's discussion is saved as a file of its own.
+   * in the panel's discussion is saved as a file of its own, and so is a closing
+   * statement of its debate. The messages of a debate are not answers, and are not saved.
    */
   private saveReport(state: ActiveRun, seatId: string, round: number, turn = 0): void {
     const { run } = state
-    const stage = round === 0 ? stageOf(run, turn) : null
+    const stage = round === 0 && stageKind(run, turn) !== 'turn' ? stageOf(run, turn) : null
     const agent = stage?.agents[seatId]
     if (!stage || !run.reportsDir || state.discarded || !agent || agent.status !== 'done' || !agent.text.trim()) return
     try {
@@ -775,6 +822,8 @@ export class Orchestrator {
    * A stage of a round may have finished: once no seat of it is at work, start the next round of
    * discussion, if more were asked for and at least two panelists have an answer to discuss, or else
    * the administrator. The discussion ends early once a round of it changes no panelist's answer.
+   * A debate takes turns until no panelist has anything to add, or the turns asked for are held; then
+   * come its closing statements, and then the administrator (`debateStep`).
    */
   private advance(state: ActiveRun, round: number): void {
     if (state.adminStarted.has(round) || state.discarded || this.stopping) return
@@ -784,7 +833,27 @@ export class Orchestrator {
     const stage = stages[stages.length - 1]
     if (stage.panel.some((id) => isLive(stage.agents[id]))) return
     const held = stages.length - 1
-    if (held < (r.discuss ?? 0) && !state.wrapUp.has(round)) {
+    if (r.discussStyle === 'debate') {
+      // Asked for the summary, or stopped: the administrator comes next, on what there is.
+      if ((r.discuss ?? 0) > 0 && !state.wrapUp.has(round)) {
+        // Those that wrote in the last stage, a pass included, are still in the debate.
+        const speakers = stage.panel.filter((id) => hasAnswer(stage.agents[id]))
+        const turns = (r.discussion ?? []).filter((turn) => !turn.closing)
+        const step = debateStep({
+          held: turns.length,
+          asked: r.discuss ?? 0,
+          speakers: speakers.length,
+          allPassed: turns.length > 0 && speakers.every((id) => passed(stage.agents[id]!.text)),
+          anySaid: turns.some((turn) => turn.panel.some((id) => hasAnswer(turn.agents[id]) && !passed(turn.agents[id]!.text))),
+          closed: stageKind(r, held) === 'closing'
+        })
+        if (step.end) r.discussionEnd = step.end
+        if (step.next !== 'admin') {
+          this.discuss(state, round, speakers, step.next === 'closing')
+          return
+        }
+      }
+    } else if (held < (r.discuss ?? 0) && !state.wrapUp.has(round)) {
       const speakers = stage.panel.filter((id) => hasAnswer(stage.agents[id]))
       // Every panelist that replied in the last round said its answer didn't change.
       const settled = held > 0 && speakers.length > 0 && speakers.every((id) => changedAnswer(stage.agents[id]!.text) === false)
@@ -800,16 +869,17 @@ export class Orchestrator {
 
   /**
    * Start the next round of a round's discussion: each of `speakers`, the seats that answered in the
-   * stage before, reads every one of their answers and replies.
+   * stage before, reads every one of their answers and replies. In a debate: its next turn, or, with
+   * `closing`, its closing statements.
    */
-  private discuss(state: ActiveRun, round: number, speakers: string[]): void {
+  private discuss(state: ActiveRun, round: number, speakers: string[], closing = false): void {
     const { run } = state
     const r = roundOf(run, round)!
     const before = r.discussion?.length ?? 0
     const stage = stageOf(r, before)!
     // Terminal mode: you may have kept talking to a panelist; the others read its latest reply.
     for (const id of stage.panel) state.capture.get(slotName(id, round, before))?.()
-    const turn: DiscussionTurn = { panel: speakers, agents: {} }
+    const turn: DiscussionTurn = { panel: speakers, agents: {}, ...(closing ? { closing: true as const } : {}) }
     for (const id of speakers) turn.agents[id] = newAgentRun(seatOf(run, id).agent)
     r.discussion = [...(r.discussion ?? []), turn]
     // The replies are read now, so the stage's terminals close; their conversations can be reopened.
@@ -862,16 +932,21 @@ export class Orchestrator {
               .slice(0, round)
               .map((e) => ({ question: e.question, summary: e.admin?.report?.summary_markdown || null }))
           }
-    // A discussion: each round of it, with the replies given in it.
-    const turns = r.discussion ?? []
+    // A discussion: each round of it, with the replies given in it. A debate: each turn of it with its
+    // messages, then the closing statements, if any was given.
+    const debate = r.discussStyle === 'debate'
+    const turns = (r.discussion ?? []).filter((turn) => !turn.closing)
+    const said = (turn: DiscussionTurn) => answered.filter(([, id]) => hasAnswer(turn.agents[id])).map(([label, id]) => ({ label, text: turn.agents[id]!.text }))
+    // The closing statements, once they were asked for: none, if no panelist came to give one.
+    const closing = r.discussion?.find((turn) => turn.closing)
     const discussion: DiscussionHeld | undefined =
       turns.length > 0
         ? {
             rounds: Math.max(turns.length, r.discuss ?? 0),
             end: r.discussionEnd,
-            turns: turns.map((turn) =>
-              answered.filter(([, id]) => hasAnswer(turn.agents[id])).map(([label, id]) => ({ label, text: turn.agents[id]!.text }))
-            )
+            turns: turns.map(said),
+            ...(debate ? { style: 'debate' as const } : {}),
+            ...(debate && closing ? { closing: said(closing) } : {})
           }
         : undefined
     const driver = DRIVERS[r.adminAgent]

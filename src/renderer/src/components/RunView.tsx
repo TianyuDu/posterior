@@ -36,15 +36,18 @@ import {
   runStatus,
   seatDetail,
   seatOf,
+  stageKind,
   stagesOf,
   stageView,
+  turnsHeld,
+  type DiscussStyle,
   type AgentInfo,
   type FollowUp,
   type Run,
   type Settings
 } from '../../../shared/types'
 import { answersText } from '../../../shared/answers'
-import { changedAnswer, discussionEndNote } from '../../../shared/discussion'
+import { changedAnswer, passed, roundEndNote } from '../../../shared/discussion'
 import { totalUsage } from '../../../shared/usage'
 import { AGENT_META, api, errorMessage, fileSize, plannedNote, plannedSeat, seatInfo, timeAgo, useNow } from '../lib'
 import { AdminPanel, adminId } from './AdminPanel'
@@ -65,9 +68,20 @@ interface Props {
   onAsked(run: Run): void
 }
 
-/** The rounds of discussion a question was given, for its meta chip; null: none. */
-function DiscussionMeta({ discuss }: { discuss?: number }) {
+/** The rounds of discussion a question was given, or the turns of its debate, for its meta chip; null: none. */
+function DiscussionMeta({ discuss, style }: { discuss?: number; style?: DiscussStyle }) {
   if (!discuss) return null
+  if (style === 'debate') {
+    return (
+      <span
+        className="meta-chip"
+        title={`Once they had answered on their own, the panelists debated, anonymously, for up to ${discuss} turn${discuss === 1 ? '' : 's'}: in each turn every panelist wrote one short message, answering the points addressed to it and raising its own. Then each gave its final answer in a closing statement, and the administrator summed up. A debate ends early once no panelist has anything to add.`}
+      >
+        <MessagesSquare size={12} />
+        Debate · up to {discuss} turn{discuss === 1 ? '' : 's'}
+      </span>
+    )
+  }
   return (
     <span
       className="meta-chip"
@@ -185,7 +199,7 @@ export function RunView({ run, agents, settings, onSettingsChange, onAsked }: Pr
               Detailed reports
             </span>
           )}
-          <DiscussionMeta discuss={run.discuss} />
+          <DiscussionMeta discuss={run.discuss} style={run.discussStyle} />
           {run.startedBy === 'agent' && (
             <span
               className="meta-chip"
@@ -283,7 +297,12 @@ interface RoundProps {
 function RoundSection({ run, round, followUp, agents, now, view, onView, onShowPanes }: RoundProps) {
   const live = runStatus(run) === 'running'
   const stages = stagesOf(run)
-  const held = stages.length - 1
+  // The stage the round is at, and the rounds of discussion held (a debate's turns, without its closing statements).
+  const last = stages.length - 1
+  const held = turnsHeld(run)
+  const debate = run.discussStyle === 'debate'
+  const talk = debate ? 'debate' : 'discussion'
+  const endNote = roundEndNote(run)
   const terminalMode = run.mode === 'terminal'
   // Terminals still open in this round: the last stage's and the administrator's (a new round of
   // discussion closes the stage before it).
@@ -291,19 +310,19 @@ function RoundSection({ run, round, followUp, agents, now, view, onView, onShowP
     ? [...stages.flatMap((stage) => stage.panel.map((id) => stage.agents[id])), run.admin].filter((a) => a?.terminal?.alive).length
     : 0
   // A round with a discussion can be read as a group chat (#133).
-  const discussed = (run.discuss ?? 0) > 0 || held > 0
+  const discussed = (run.discuss ?? 0) > 0 || last > 0
   const chat = discussed && view === 'chat'
   return (
     <>
       {followUp && <FollowUpHead run={run} round={round} followUp={followUp} />}
       {discussed && (
         <div className="view-switch">
-          {chat && <h2>Discussion</h2>}
-          <div className="segmented compact" role="tablist" aria-label="How to show the panel and its discussion">
-            <button role="tab" aria-selected={chat} className={chat ? 'on' : ''} onClick={() => onView('chat')} title="Read the answers and the discussion as a group chat">
+          {chat && <h2>{debate ? 'Debate' : 'Discussion'}</h2>}
+          <div className="segmented compact" role="tablist" aria-label={`How to show the panel and its ${talk}`}>
+            <button role="tab" aria-selected={chat} className={chat ? 'on' : ''} onClick={() => onView('chat')} title={`Read the answers and the ${talk} as a group chat`}>
               <MessagesSquare size={13} /> Chat
             </button>
-            <button role="tab" aria-selected={!chat} className={!chat ? 'on' : ''} onClick={() => onView('panes')} title="A pane per agent for each round, with its terminal">
+            <button role="tab" aria-selected={!chat} className={!chat ? 'on' : ''} onClick={() => onView('panes')} title={`A pane per agent for each ${debate ? 'turn' : 'round'}, with its terminal`}>
               <LayoutGrid size={13} /> Panes
             </button>
           </div>
@@ -331,13 +350,13 @@ function RoundSection({ run, round, followUp, agents, now, view, onView, onShowP
               round={round}
               turn={turn}
               rounds={Math.max(held, run.discuss ?? 0)}
-              over={turn < held || !live}
+              over={turn < last || !live}
               live={live}
-              openTerminals={turn === held ? openTerminals : 0}
+              openTerminals={turn === last ? openTerminals : 0}
               now={now}
             />
           ))}
-          {run.discussionEnd && <p className="discussion-end">{discussionEndNote(run.discussionEnd, held)}</p>}
+          {endNote && <p className="discussion-end">{endNote}</p>}
         </>
       )}
       <AdminPanel run={run} round={round} agents={agents} now={now} />
@@ -349,9 +368,9 @@ interface StageProps {
   /** The run as this stage sees it (roundView, then stageView): its seats and their answers. */
   run: Run
   round: number
-  /** 0: the round's opening answers; t: its t-th round of discussion. */
+  /** 0: the round's opening answers; t: its t-th round of discussion. In a debate: its t-th turn, or its closing statements. */
   turn: number
-  /** Rounds of discussion asked for, or held if more. */
+  /** Rounds of discussion asked for, or held if more. In a debate: the most turns it may take. */
   rounds: number
   /** The stage has finished: a later one has started, or the whole round is over. */
   over: boolean
@@ -411,20 +430,40 @@ function StageSection({ run, round, turn, rounds, over, live, openTerminals, now
   const setAll = (collapsed: boolean) => setManual(Object.fromEntries(run.panel.map((id) => [id, collapsed])))
 
   const answered = run.panel.filter((id) => run.agents[id]?.status === 'done').length
-  // In a round of discussion: how many say their answer changed.
+  // What the stage holds: answers, replies of a round, or a debate's messages or closing statements (#146).
+  const kind = stageKind(run, turn)
+  // In a round of discussion, and in a debate's closing statements: how many say their answer changed.
   const changed =
-    turn > 0 ? run.panel.filter((id) => run.agents[id]?.status === 'done' && changedAnswer(run.agents[id]!.text) === true).length : 0
+    kind === 'round' || kind === 'closing'
+      ? run.panel.filter((id) => run.agents[id]?.status === 'done' && changedAnswer(run.agents[id]!.text) === true).length
+      : 0
+  // In a turn of a debate: how many had nothing to add.
+  const quiet = kind === 'turn' ? run.panel.filter((id) => run.agents[id]?.status === 'done' && passed(run.agents[id]!.text)).length : 0
   // Whether a panelist has yet to answer (the administrator may still be working after the last one).
   const toCome = run.panel.some((id) => ['queued', 'running'].includes(run.agents[id]?.status ?? ''))
   // What the stage's agents used together. The administrator's tokens are on its own header.
   const panelUsage = totalUsage(...run.panel.map((id) => run.agents[id]?.usage))
-  const what = turn > 0 ? 'replies' : 'answers'
+  const what = { opening: 'answers', round: 'replies', turn: 'messages', closing: 'statements' }[kind]
+  const did = { opening: 'answered', round: 'replied', turn: 'wrote', closing: 'given' }[kind]
 
   return (
     <>
       <div className={`section-head ${turn > 0 ? 'discussion-head' : ''}`} id={turn > 0 ? `discussion-${round}-${turn}` : undefined}>
-        {turn === 0 ? (
+        {kind === 'opening' ? (
           <h2>Panel</h2>
+        ) : kind !== 'round' ? (
+          <h2
+            title={
+              kind === 'closing'
+                ? "Each panelist gave its final answer once, without seeing the others' closing statements: what it changed from its opening answer and why, what it still disputes, then the answer"
+                : turn === 1
+                  ? "Each panelist read the others' answers, anonymously, and wrote one short message: its points, each addressed to one panelist"
+                  : `Each panelist read the debate up to turn ${turn - 1}, answered the points addressed to it and raised its own`
+            }
+          >
+            <MessagesSquare size={13} />
+            {kind === 'closing' ? 'Debate · closing statements' : `Debate · turn ${turn} of up to ${rounds}`}
+          </h2>
         ) : (
           <h2
             title={
@@ -438,8 +477,9 @@ function StageSection({ run, round, turn, rounds, over, live, openTerminals, now
           </h2>
         )}
         <span className="section-note">
-          {answered} of {run.panel.length} {turn > 0 ? 'replied' : 'answered'}
-          {turn > 0 && answered > 0 && ` · ${changed} changed ${changed === 1 ? 'its' : 'their'} answer`}
+          {answered} of {run.panel.length} {did}
+          {(kind === 'round' || kind === 'closing') && answered > 0 && ` · ${changed} changed ${changed === 1 ? 'its' : 'their'} answer`}
+          {kind === 'turn' && quiet > 0 && ` · ${quiet} had nothing to add`}
           {panelUsage && (
             <span className="usage-total" title={usageDetails(panelUsage, null)}>
               {usageLabel(panelUsage)}
@@ -451,7 +491,7 @@ function StageSection({ run, round, turn, rounds, over, live, openTerminals, now
           <button
             className="btn ghost small"
             aria-expanded={showAnswers}
-            title={`Every ${turn > 0 ? 'reply' : 'answer'} as one text to copy and paste: each under its model's name, word for word`}
+            title={`Every ${what === 'replies' ? 'reply' : what.slice(0, -1)} as one text to copy and paste: each under its model's name, word for word`}
             onClick={() => setShowAnswers((v) => !v)}
           >
             <Copy size={13} />
@@ -492,8 +532,9 @@ function StageSection({ run, round, turn, rounds, over, live, openTerminals, now
         <div className="answers-copy">
           <div className="answers-copy-head">
             <span className="section-note">
-              {answered === 1 ? `The ${what.slice(0, -1)}` : answered === 2 ? `Both ${what}` : `All ${answered} ${what}`}, word for word, under{' '}
-              {answered === 1 ? "its model's name" : "each model's name"}.{live && toCome && ` ${turn > 0 ? 'Replies' : 'Answers'} still to come are added as they arrive.`}
+              {answered === 1 ? `The ${what === 'replies' ? 'reply' : what.slice(0, -1)}` : answered === 2 ? `Both ${what}` : `All ${answered} ${what}`}, word for word, under{' '}
+              {answered === 1 ? "its model's name" : "each model's name"}.
+              {live && toCome && ` ${what[0].toUpperCase()}${what.slice(1)} still to come are added as they arrive.`}
             </span>
             <span className="spacer" />
             <button className="btn small" onClick={() => void copyAnswers()}>
@@ -569,7 +610,7 @@ function FollowUpHead({ run, round, followUp }: { run: Run; round: number; follo
           <Users size={12} />
           {asked}
         </span>
-        <DiscussionMeta discuss={followUp.discuss} />
+        <DiscussionMeta discuss={followUp.discuss} style={followUp.discussStyle} />
         {followUp.startedBy === 'agent' && (
           <span className="meta-chip" title="An agent such as Claude Code asked this follow-up through agent access (Settings).">
             <Bot size={12} />
@@ -630,7 +671,8 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
         question: question.trim(),
         seats: asking,
         hearing: hearAll ? 'all' : 'own',
-        discuss: settings.discussRounds
+        discuss: settings.discussRounds,
+        discussStyle: settings.discussStyle
       })
       setQuestion('')
       onAsked(updated)
@@ -661,7 +703,7 @@ function FollowUpBox({ run, agents, settings, onSettingsChange, onAsked }: Follo
       <div className="section-head">
         <h2>Ask a follow-up</h2>
         <span className="section-note">
-          The panelists you pick answer it{settings.discussRounds > 0 ? ' and discuss their answers' : ''}, then the administrator sums up again.
+          The panelists you pick answer it{settings.discussRounds > 0 ? (settings.discussStyle === 'debate' ? ' and debate their answers' : ' and discuss their answers') : ''}, then the administrator sums up again.
         </span>
       </div>
       <div className="composer-card">

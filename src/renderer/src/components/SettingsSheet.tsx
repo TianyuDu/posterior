@@ -388,7 +388,8 @@ export function SettingsSheet({ settings, agents, onClose, onSaved }: Props) {
             Give every model, the administrator included, one thinking effort, whatever its seat says: low, for trying out
             Posterior itself, so a panel answers quickly (the answers are shallower), or medium, high or the highest. A model
             that doesn&rsquo;t take that level runs at the nearest one it takes. It applies each time a model starts, so it
-            holds for follow-ups, rounds of discussion and running the administrator again, and each model&rsquo;s chip shows
+            holds for follow-ups, rounds of discussion, the turns of a debate and running the administrator again, and each
+            model&rsquo;s chip shows
             the effort it ran with. The effort chip in the question box and the follow-up box sets it too.
           </p>
           <div className="panel-settings">

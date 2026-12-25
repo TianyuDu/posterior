@@ -14,8 +14,8 @@ import {
   TriangleExclamationPoint,
   Wrench
 } from 'lucide-react'
-import { effortGivenNote, ranQuick, seatDetail, seatOf, type ActivityKind, type Run } from '../../../shared/types'
-import { changedAnswer } from '../../../shared/discussion'
+import { effortGivenNote, ranQuick, seatDetail, seatOf, stageKind, type ActivityKind, type Run, type StageKind } from '../../../shared/types'
+import { changedAnswer, passed, stoppedNote } from '../../../shared/discussion'
 import { api, elapsed, errorMessage, seatInfo, useStickToBottom } from '../lib'
 import { Markdown } from './Markdown'
 import { StatusPill, Thinking } from './StatusPill'
@@ -117,18 +117,33 @@ export function paneId(seatId: string, round: number, turn = 0): string {
   return `pane-${seatId}${round ? `-r${round}` : ''}${turn ? `-d${turn}` : ''}`
 }
 
-/** A reply in a round of discussion: whether the panelist says its answer changed. */
-function ChangedTag({ text, turn }: { text: string; turn: number }) {
-  if (turn === 0 || !text) return null
+/** What a finished agent is said to have done, by the stage it wrote in. */
+const DONE_LABEL: Record<StageKind, string> = { opening: 'Answered', round: 'Replied', turn: 'Replied', closing: 'Final answer' }
+const doneLabel = (kind: StageKind, text: string) => (kind === 'turn' && passed(text) ? 'Passed' : DONE_LABEL[kind])
+
+/**
+ * A reply in a round of discussion, or a closing statement of a debate: whether the panelist says its
+ * answer changed. A message in a debate: whether it had nothing to add.
+ */
+function ChangedTag({ text, kind }: { text: string; kind: StageKind }) {
+  if (kind === 'opening' || !text) return null
+  if (kind === 'turn') {
+    return passed(text) ? (
+      <span className="pane-tag" title="It had no point to answer and none to raise in this turn. The debate ends once every panelist says so.">
+        Nothing to add
+      </span>
+    ) : null
+  }
   const changed = changedAnswer(text)
   if (changed === null) return null
+  const when = kind === 'closing' ? 'over the debate' : 'in this round'
   return (
     <span
       className={`pane-tag ${changed ? 'changed' : ''}`}
       title={
         changed
-          ? 'It says its answer changed in substance in this round, after reading the others'
-          : 'It says its answer did not change in substance in this round'
+          ? `It says its answer changed in substance ${when}, after reading the others`
+          : `It says its answer did not change in substance ${when}`
       }
     >
       {changed ? 'Changed' : 'Unchanged'}
@@ -156,6 +171,7 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
   }, [alive])
   if (!agent) return null
 
+  const kind = stageKind(run, turn)
   const time = elapsed(agent.startedAt, agent.endedAt, now)
   const ahead = seatAhead(run, seatId)
   const act = async (fn: () => Promise<void>) => {
@@ -192,13 +208,13 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
             <Hand size={12} /> {agent.attention}
           </span>
         )}
-        <ChangedTag text={agent.status === 'done' ? agent.text : ''} turn={turn} />
+        <ChangedTag text={agent.status === 'done' ? agent.text : ''} kind={kind} />
         {label && (
           <span className="panelist-tag" title="The administrator and the other panelists see this answer anonymously under this label">
             {label}
           </span>
         )}
-        <StatusPill status={agent.status} label={agent.status === 'done' ? (turn > 0 ? 'Replied' : 'Answered') : undefined} />
+        <StatusPill status={agent.status} label={agent.status === 'done' ? doneLabel(kind, agent.text) : undefined} />
         {time && <span className="timer">{time}</span>}
         {(agent.terminal || agent.text) && (
           <div className="view-toggle" role="tablist">
@@ -213,7 +229,14 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
             <button
               className={!showTerminal ? 'on' : ''}
               disabled={!agent.text}
-              title={turn > 0 ? 'Its reply in this round of the discussion' : 'The answer the administrator receives'}
+              title={
+                {
+                  opening: 'The answer the administrator receives',
+                  round: 'Its reply in this round of the discussion',
+                  turn: 'Its message in this turn of the debate',
+                  closing: 'Its closing statement, with the final answer the administrator receives'
+                }[kind]
+              }
               onClick={() => setView('answer')}
             >
               <FileText size={13} />
@@ -256,15 +279,7 @@ function TerminalPane({ run, round, turn, seatId, label, now, collapsed, onToggl
         ) : agent.status === 'queued' || (agent.status === 'running' && !agent.terminal) ? (
           <Thinking label={agent.status === 'queued' && ahead ? `Starts once ${seatInfo(run, ahead).full} is under way…` : 'Starting…'} />
         ) : (
-          !agent.error && (
-            <p className="muted">
-              {agent.status === 'stopped'
-                ? turn > 0
-                  ? 'Stopped before it replied. Its answer from before stands.'
-                  : 'Stopped before it answered. The administrator left it out.'
-                : 'No answer.'}
-            </p>
-          )
+          !agent.error && <p className="muted">{agent.status === 'stopped' ? stoppedNote(kind) : 'No answer.'}</p>
         )}
       </div>
         </>
@@ -282,6 +297,7 @@ function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle 
   const bodyRef = useStickToBottom<HTMLDivElement>(`${agent?.text.length}:${agent?.status}`)
   if (!agent) return null
 
+  const kind = stageKind(run, turn)
   const live = agent.status === 'running' || agent.status === 'queued'
   const time = elapsed(agent.startedAt, agent.endedAt, now)
   const counts = new Map<ActivityKind, number>()
@@ -309,13 +325,13 @@ function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle 
         </div>
         <UsageNote usage={agent.usage} who={meta.name} />
         <span className="spacer" />
-        <ChangedTag text={agent.status === 'done' ? agent.text : ''} turn={turn} />
+        <ChangedTag text={agent.status === 'done' ? agent.text : ''} kind={kind} />
         {label && (
           <span className="panelist-tag" title="The administrator and the other panelists see this answer anonymously under this label">
             {label}
           </span>
         )}
-        <StatusPill status={agent.status} label={agent.status === 'done' && turn > 0 ? 'Replied' : undefined} />
+        <StatusPill status={agent.status} label={agent.status === 'done' && kind !== 'opening' ? doneLabel(kind, agent.text) : undefined} />
         {time && <span className="timer">{time}</span>}
         <ReportButton run={run} seatId={seatId} turn={turn} onError={setActionError} />
         {live && (
@@ -355,15 +371,7 @@ function StreamPane({ run, round, turn, seatId, label, now, collapsed, onToggle 
         ) : live ? (
           <Thinking label={agent.status === 'queued' ? 'Starting…' : run.research ? 'Researching…' : 'Thinking…'} />
         ) : (
-          !agent.error && (
-            <p className="muted">
-              {agent.status === 'stopped'
-                ? turn > 0
-                  ? 'Stopped before it replied. Its answer from before stands.'
-                  : 'Stopped before it answered. The administrator left it out.'
-                : 'No answer.'}
-            </p>
-          )
+          !agent.error && <p className="muted">{agent.status === 'stopped' ? stoppedNote(kind) : 'No answer.'}</p>
         )}
       </div>
         </>

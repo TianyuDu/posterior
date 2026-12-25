@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CircleStop, ClipboardList, Hand, Lightbulb, RefreshCw, Split, Sparkles, SquareTerminal } from 'lucide-react'
-import { effortGivenNote, finalAnswers, seatDetail, stagesOf, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
+import { effortGivenNote, finalAnswers, seatDetail, stageKind, stagesOf, type AgentId, type AgentInfo, type Run } from '../../../shared/types'
 import { AGENT_META, api, deanonymize, elapsed, errorMessage, seatInfo } from '../lib'
 import { Consensus } from './Consensus'
 import { Estimates } from './Estimates'
@@ -48,6 +48,9 @@ export function AdminPanel({ run, round, agents, now }: Props) {
   const stages = stagesOf(run)
   const turn = stages.length - 1
   const stage = stages[turn]
+  // What it holds: answers, replies of a round, or a debate's messages or closing statements (#146).
+  const kind = stageKind(run, turn)
+  const debate = run.discussStyle === 'debate'
   const panelLive = stage.panel.filter((id) => {
     const status = stage.agents[id]?.status
     return status === 'running' || status === 'queued'
@@ -79,7 +82,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
 
   let status
   if (!admin) {
-    status = panelLive.length ? <StatusPill status="queued" label={turn > 0 ? 'The panel is discussing' : 'Waiting for the panel'} /> : null
+    status = panelLive.length ? <StatusPill status="queued" label={{ opening: 'Waiting for the panel', round: 'The panel is discussing', turn: 'The panel is debating', closing: 'Closing statements' }[kind]} /> : null
   } else if (adminLive) {
     status = <StatusPill status="running" label="Collecting feedback" />
   } else {
@@ -145,11 +148,15 @@ export function AdminPanel({ run, round, agents, now }: Props) {
             title={
               answered.length === 0
                 ? 'Wait until at least one agent has answered'
-                : turn > 0
+                : kind === 'round'
                   ? 'End the discussion: stop the agents still replying, and summarize where each one stands'
-                  : discuss > 0
-                    ? 'Stop the agents still running and summarize the answers so far, without a discussion'
-                    : 'Stop the agents still running and summarize the answers so far'
+                  : kind === 'turn'
+                    ? 'End the debate: stop the agents still writing, and summarize it as it stands, without closing statements'
+                    : kind === 'closing'
+                      ? 'Stop the agents still writing their closing statements and summarize what there is: a panelist without one keeps its opening answer'
+                      : discuss > 0
+                        ? `Stop the agents still running and summarize the answers so far, without a ${debate ? 'debate' : 'discussion'}`
+                        : 'Stop the agents still running and summarize the answers so far'
             }
             onClick={() => void act(() => api.summarizeNow(run.id, round))}
           >
@@ -159,7 +166,7 @@ export function AdminPanel({ run, round, agents, now }: Props) {
         {!admin && panelLive.length > 0 && (
           <button
             className="btn small ghost stop-all"
-            title="Stop every agent still at work, in any round of discussion, without a summary. The answers given so far are kept, and Run again can still sum them up."
+            title="Stop every agent still at work, in any round of discussion or turn of a debate, without a summary. The answers given so far are kept, and Run again can still sum them up."
             onClick={() => void act(() => api.stopRun(run.id))}
           >
             <CircleStop size={13} /> Stop all
@@ -210,9 +217,15 @@ export function AdminPanel({ run, round, agents, now }: Props) {
           <p className="muted">
             {!panelLive.length
               ? 'No agent finished with an answer.'
-              : turn > 0
+              : kind === 'round'
                 ? `Discussion, round ${turn} of ${Math.max(turn, discuss)}: ${stage.panel.length - panelLive.length} of ${stage.panel.length} panelists have replied. The administrator starts once the discussion is over, or when you click Summarize now.`
-                : discuss > 0
+                : kind === 'turn'
+                  ? `Debate, turn ${turn} of up to ${Math.max(turn, discuss)}: ${stage.panel.length - panelLive.length} of ${stage.panel.length} panelists have written. When the debate is over each gives a closing statement, and then the administrator starts; Summarize now starts it at once, without them.`
+                  : kind === 'closing'
+                    ? `Closing statements: ${stage.panel.length - panelLive.length} of ${stage.panel.length} panelists have given theirs. The administrator starts once they all have, or when you click Summarize now.`
+                    : discuss > 0 && debate
+                      ? `${stage.panel.length - panelLive.length} of ${stage.panel.length} agents finished. Once they all have, they debate each other's answers for up to ${discuss} turn${discuss === 1 ? '' : 's'} and give their closing statements, then the administrator sums up. Summarize now skips the debate.`
+                      : discuss > 0
                   ? `${stage.panel.length - panelLive.length} of ${stage.panel.length} agents finished. Once they all have, they discuss each other's answers for up to ${discuss} round${discuss === 1 ? '' : 's'}, then the administrator sums up. Summarize now skips the discussion.`
                   : `${stage.panel.length - panelLive.length} of ${stage.panel.length} agents finished. The administrator starts once every agent is done, or when you click Summarize now.`}
           </p>

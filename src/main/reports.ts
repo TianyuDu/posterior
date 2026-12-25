@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { seatAsRan, seatDetail, type Run } from '../shared/types'
+import { seatAsRan, seatDetail, stageKind, type Run } from '../shared/types'
 
 /**
  * Reports: a panel can ask its panelists for a detailed report, and the app then
@@ -58,18 +58,22 @@ export function runReportsDir(root: string, run: Pick<Run, 'id' | 'createdAt' | 
 
 /**
  * "claude-opus-high.md", "codex-2.md": the seat's id, then its model and effort when it has them. A reply
- * in round `turn` of the panel's discussion: "claude-opus-high-discussion-1.md".
+ * in round `turn` of the panel's discussion: "claude-opus-high-discussion-1.md". A closing statement
+ * of its debate: "claude-opus-high-closing.md".
  */
 export function reportFileName(run: Run, seatId: string, turn = 0): string {
   const detail = slug(seatDetail(seatAsRan(run, seatId)), 40)
-  return `${slug(seatId, 24) || 'panelist'}${detail ? `-${detail}` : ''}${turn > 0 ? `-discussion-${turn}` : ''}.md`
+  const kind = stageKind(run, turn)
+  const stage = kind === 'opening' ? '' : kind === 'closing' ? '-closing' : kind === 'turn' ? `-debate-${turn}` : `-discussion-${turn}`
+  return `${slug(seatId, 24) || 'panelist'}${detail ? `-${detail}` : ''}${stage}.md`
 }
 
 
 /**
  * The file's text: who answered what and when, then the answer as the panelist wrote it.
  * `name` is the agent's name ("Claude Code"), `model` the model its CLI reported, if any, and
- * `turn` the round of the panel's discussion the answer is a reply in (0: its own answer).
+ * `turn` the round of the panel's discussion the answer is a reply in (0: its own answer); in a debate,
+ * the stage of its closing statements.
  */
 export function reportDocument(run: Run, seatId: string, name: string, answer: string, model?: string | null, turn = 0): string {
   const detail = seatDetail(seatAsRan(run, seatId)) || (model ?? '')
@@ -84,7 +88,11 @@ export function reportDocument(run: Run, seatId: string, name: string, answer: s
     `- Web search: ${run.research ? 'on' : 'off'}`,
     ...(run.folder ? [`- Folder: ${path.basename(run.folder)}`] : []),
     ...(run.files?.length ? [`- Attached: ${run.files.map((file) => file.name).join(', ')}`] : []),
-    ...(turn > 0 ? [`- Discussion: the panelist's reply in round ${turn}, after reading the other panelists' answers`] : []),
+    ...(stageKind(run, turn) === 'closing'
+      ? ["- Debate: the panelist's closing statement, its final answer after the panel's debate"]
+      : turn > 0
+        ? [`- Discussion: the panelist's reply in round ${turn}, after reading the other panelists' answers`]
+        : []),
     '- Saved by Posterior, as the panelist wrote it.'
   ]
   return `${question}\n\n${facts.join('\n')}\n\n---\n\n${answer.trim()}\n`

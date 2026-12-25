@@ -2048,7 +2048,30 @@ kbd {
 /* The rounds of discussion on a slider (#131): off, 1 to 10, then 10+ with a number typed in. The
    thumb is 16 px, so a stop sits 8 px in from each end and the ticks and the ink follow it. */
 .discuss-menu {
-  width: 320px;
+  width: 344px;
+}
+
+/* How the discussion is held (#146): in rounds, or as a debate. The switch spans the popover, and a line under it says what the choice does. */
+.discuss-style {
+  display: flex;
+  margin: 2px 6px 6px;
+}
+
+.discuss-style button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 10px;
+}
+
+.discuss-style-note {
+  min-height: 2.8em;
+  margin: 0 8px 6px !important;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .discuss-value {
@@ -2340,6 +2363,27 @@ kbd {
   margin-top: 6px;
   padding: 2px 0 2px 14px;
   border-left: 2px solid var(--border-strong);
+}
+
+/* A closing statement of a debate (#146): what changed and what is still disputed, each under a small heading, above the folded final answer. */
+.chat-part + .chat-part {
+  margin-top: 8px;
+}
+
+.chat-part h5 {
+  margin: 0 0 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.chat-part .md > :first-child {
+  margin-top: 0;
+}
+
+.chat-part .md > :last-child {
+  margin-bottom: 0;
 }
 
 .chat-typing {

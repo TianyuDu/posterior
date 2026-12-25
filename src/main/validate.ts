@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { AGENT_IDS, MAX_DISCUSS_ROUNDS, type AgentId, type FollowUpInput, type SeatSpec } from '../shared/types'
+import { AGENT_IDS, MAX_DISCUSS_ROUNDS, type AgentId, type DiscussStyle, type FollowUpInput, type SeatSpec } from '../shared/types'
 import { validEffort, validModel } from './models'
 
 /**
@@ -63,13 +63,19 @@ export function assertRound(value: unknown): number {
 /** A stage of a round: 0 (also when not given) its opening answers, t its t-th round of discussion. */
 export function assertTurn(value: unknown): number {
   if (value === undefined || value === null) return 0
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISCUSS_ROUNDS) return value
+  // One more than the rounds: a debate's closing statements are the stage after its last turn (#146).
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISCUSS_ROUNDS + 1) return value
   throw new Error('Unknown round of discussion')
 }
 
 /** Rounds of discussion asked for: a whole number from 0 to MAX_DISCUSS_ROUNDS (0 for anything else). */
 export function assertDiscuss(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISCUSS_ROUNDS ? value : 0
+}
+
+/** How a discussion is held: a debate when asked for, in rounds for anything else. */
+export function assertDiscussStyle(value: unknown): DiscussStyle {
+  return value === 'debate' ? 'debate' : 'rounds'
 }
 
 /** The longest question the app takes. */
@@ -81,5 +87,5 @@ export function assertFollowUp(value: unknown): FollowUpInput {
   const question = typeof v.question === 'string' ? v.question : ''
   if (question.length > MAX_QUESTION) throw new Error('That question is too long.')
   const seats = Array.isArray(v.seats) ? v.seats.slice(0, 12).map(assertSeatKey).filter((key) => key !== 'admin') : []
-  return { question, seats, hearing: v.hearing === 'all' ? 'all' : 'own', discuss: assertDiscuss(v.discuss) }
+  return { question, seats, hearing: v.hearing === 'all' ? 'all' : 'own', discuss: assertDiscuss(v.discuss), discussStyle: assertDiscussStyle(v.discussStyle) }
 }

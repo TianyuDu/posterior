@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ChevronDown, MessagesSquare } from 'lucide-react'
-import { MAX_DISCUSS_ROUNDS, SLIDER_DISCUSS_ROUNDS, type Settings } from '../../../shared/types'
+import { ChevronDown, MessagesSquare, Repeat2, Swords } from 'lucide-react'
+import { MAX_DISCUSS_ROUNDS, SLIDER_DISCUSS_ROUNDS, type DiscussStyle, type Settings } from '../../../shared/types'
 
 /** The slider's stops: 0 is no discussion, 1 to 10 rounds, and the last is "10+", where a number is typed in. */
 const MORE = SLIDER_DISCUSS_ROUNDS + 1
@@ -12,6 +12,7 @@ function typedRounds(text: string, fallback: number): number {
 }
 
 const roundsText = (n: number) => `${n} round${n === 1 ? '' : 's'}`
+const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`
 
 /** The labelled stops under the slider. */
 const TICKS: [number, string][] = [
@@ -26,10 +27,14 @@ const TICKS: [number, string][] = [
  * How long the panel discusses the next question before the administrator sums up
  * (`Settings.discussRounds`, remembered like the other chips): in the question box and the follow-up
  * box. The chip opens a slider (#131): off, 1 to 10 rounds, then 10+, where a longer discussion is
- * typed in as a number, up to MAX_DISCUSS_ROUNDS.
+ * typed in as a number, up to MAX_DISCUSS_ROUNDS. Above it, how the discussion is held
+ * (`Settings.discussStyle`, #146): in rounds of new answers, or as a debate, where the number is the
+ * most turns it may take.
  */
 export function DiscussChip({ settings, onSettingsChange }: { settings: Settings; onSettingsChange(next: Settings): void }) {
   const rounds = settings.discussRounds
+  const debate = settings.discussStyle === 'debate'
+  const countText = debate ? turnsText : roundsText
   const [open, setOpen] = useState(false)
   // Where the slider is while it moves; the setting changes once it is let go.
   const [stop, setStop] = useState(Math.min(rounds, MORE))
@@ -49,6 +54,9 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
     if (n !== latest.current.discussRounds) onSettingsChange({ ...latest.current, discussRounds: n })
   }
   const commitStop = (value: number) => commit(value === MORE ? typedRounds(typed, 15) : value)
+  const chooseStyle = (style: DiscussStyle) => {
+    if (style !== latest.current.discussStyle) onSettingsChange({ ...latest.current, discussStyle: style })
+  }
   const commitTyped = () => {
     const n = typedRounds(typed, Math.max(MORE, rounds))
     setTyped(String(n))
@@ -72,7 +80,14 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
   }, [open])
 
   const shown = stop === MORE ? typedRounds(typed, Math.max(MORE, rounds)) : stop
-  const valueText = stop === 0 ? 'No discussion' : stop === MORE ? `More than ${SLIDER_DISCUSS_ROUNDS}: ${roundsText(shown)}` : roundsText(stop)
+  const valueText = stop === 0 ? 'No discussion' : stop === MORE ? `More than ${SLIDER_DISCUSS_ROUNDS}: ${countText(shown)}` : countText(stop)
+  const unit =
+    stop === 0
+      ? 'each panelist answers once, on its own'
+      : debate
+        ? `${shown === 1 ? 'turn' : 'turns'} of debate at most`
+        : `${shown === 1 ? 'round' : 'rounds'} of discussion`
+  const sliderName = debate ? 'Turns of debate, at most' : 'Rounds of discussion'
 
   return (
     <div className="seat-wrap" ref={wrap}>
@@ -82,21 +97,48 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         title={
-          rounds
-            ? `Discussion: once they have answered on their own, the panelists read each other's answers, anonymously, reply and answer again, for up to ${roundsText(rounds)}, before the administrator sums up. It ends early once a round changes no one's answer. Each round asks every model again, so it takes longer and uses more of your plans. Click to change.`
-            : "No discussion: each panelist answers once, on its own, and the administrator sums up. Click to have them discuss each other's answers first, for hard questions."
+          !rounds
+            ? "No discussion: each panelist answers once, on its own, and the administrator sums up. Click to have them discuss or debate each other's answers first, for hard questions."
+            : debate
+              ? `Debate: once they have answered on their own, the panelists debate, anonymously, for up to ${turnsText(rounds)}. In each turn every panelist writes one short message at the same time: it answers the points addressed to it and raises its own, each addressed to one panelist, without answering the question again. It ends once no one has anything to add. Then each gives its final answer once, in a closing statement, and the administrator sums up. Each turn asks every model again, and the closing statements once more, so it takes longer and uses more of your plans. Click to change.`
+              : `Discussion: once they have answered on their own, the panelists read each other's answers, anonymously, reply and answer again, for up to ${roundsText(rounds)}, before the administrator sums up. It ends early once a round changes no one's answer. Each round asks every model again, so it takes longer and uses more of your plans. Click to change.`
         }
       >
         <MessagesSquare size={14} />
-        {rounds ? `Discuss · ${roundsText(rounds)}` : 'No discussion'}
+        {!rounds ? 'No discussion' : debate ? `Debate · up to ${turnsText(rounds)}` : `Discuss · ${roundsText(rounds)}`}
         <ChevronDown size={12} className="caret" />
       </button>
       {open && (
-        <div className="seat-menu chip-menu discuss-menu" role="dialog" aria-label="Rounds of discussion">
+        <div className="seat-menu chip-menu discuss-menu" role="dialog" aria-label="Discussion before the summary">
           <h4>Before the administrator sums up</h4>
+          <div className="segmented compact discuss-style" role="radiogroup" aria-label="How the panel discusses">
+            <button
+              role="radio"
+              aria-checked={!debate}
+              className={!debate ? 'on' : ''}
+              title="In each round every panelist reads the others' latest answers, replies to them and answers the question again"
+              onClick={() => chooseStyle('rounds')}
+            >
+              <Repeat2 size={13} /> Rounds
+            </button>
+            <button
+              role="radio"
+              aria-checked={debate}
+              className={debate ? 'on' : ''}
+              title="The panelists exchange short messages, each point addressed to one panelist, who answers it in the next turn. Each gives its final answer once, at the end."
+              onClick={() => chooseStyle('debate')}
+            >
+              <Swords size={13} /> Debate
+            </button>
+          </div>
+          <p className="discuss-style-note">
+            {debate
+              ? 'Short messages, each point to one panelist, who must answer it. Final answers come at the end.'
+              : "In each round every panelist reads the others' latest answers, replies and answers again."}
+          </p>
           <div className="discuss-value">
             <span className="discuss-number">{stop === 0 ? 'Off' : shown}</span>
-            <span className="discuss-unit">{stop === 0 ? 'each panelist answers once, on its own' : shown === 1 ? 'round of discussion' : 'rounds of discussion'}</span>
+            <span className="discuss-unit">{unit}</span>
           </div>
           <input
             type="range"
@@ -105,7 +147,7 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
             max={MORE}
             step={1}
             value={stop}
-            aria-label="Rounds of discussion"
+            aria-label={sliderName}
             aria-valuetext={valueText}
             style={{ '--at': stop / MORE } as CSSProperties}
             onChange={(e) => setStop(Number(e.target.value))}
@@ -122,7 +164,7 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
           </div>
           {stop === MORE && (
             <label className="discuss-more">
-              <span>Rounds</span>
+              <span>{debate ? 'Turns' : 'Rounds'}</span>
               <input
                 type="number"
                 min={MORE}
@@ -145,8 +187,9 @@ export function DiscussChip({ settings, onSettingsChange }: { settings: Settings
             </label>
           )}
           <p className="chip-menu-foot">
-            Each round asks every model again, so it takes longer and uses more of your plans. A discussion ends early once
-            a round changes no one&rsquo;s answer, and Summarize now or Stop all ends it at once.
+            {debate
+              ? 'Each turn asks every model again, as do the closing statements. It ends once no one has more to add.'
+              : 'Each round asks every model again, so it uses more of your plans. It ends early once no answer changes.'}
           </p>
         </div>
       )}

@@ -109,6 +109,8 @@ export interface Settings {
    * every panelist reads the others' latest answers, replies and answers again. For the next question or follow-up.
    */
   discussRounds: number
+  /** How that discussion is held: in rounds of new answers, or as a debate (#146). */
+  discussStyle: DiscussStyle
   /**
    * Agent access (#124): agents such as Claude Code may start panels and read them through the app's socket
    * (src/main/agentApi.ts) and its bridge (src/main/bridge.ts). Off unless turned on in Settings.
@@ -126,6 +128,17 @@ export const MAX_DISCUSS_ROUNDS = 100
 
 /** The rounds the slider offers before "10+", where a number is typed in. */
 export const SLIDER_DISCUSS_ROUNDS = 10
+
+/**
+ * How a panel discusses a question before the administrator sums up:
+ * - rounds (#119): in each round every panelist reads the others' latest answers, replies to them and
+ *   answers the question again;
+ * - debate (#146): the panelists exchange short messages in turns, all at once in each turn. Each point is
+ *   addressed to one panelist, who answers it in the next turn. Nobody answers the question again until
+ *   the debate is over: then each gives its final answer once, in a closing statement that the others
+ *   do not see. The rounds asked for are the most turns the debate may take.
+ */
+export type DiscussStyle = 'rounds' | 'debate'
 
 /** A release of the app newer than the one that is running. */
 export interface AppUpdate {
@@ -369,7 +382,9 @@ export interface Run {
   admin: AdminRun | null
   /** Rounds of discussion asked for before the administrator sums up (0 or missing: none). */
   discuss?: number
-  /** The rounds of discussion held so far, in order. */
+  /** How the discussion is held (missing: in rounds). In a debate, `discuss` is the most turns it may take. */
+  discussStyle?: DiscussStyle
+  /** The rounds of discussion held so far, in order. In a debate: its turns, then its closing statements. */
   discussion?: DiscussionTurn[]
   /** Why the discussion ended before the rounds asked for. Missing: it ran them all, or none were asked for. */
   discussionEnd?: DiscussionEnd
@@ -381,18 +396,22 @@ export interface Run {
 
 /**
  * One round of a panel's discussion: every panelist with an answer read the others' latest answers,
- * replied to them and gave its answer again.
+ * replied to them and gave its answer again. In a debate (#146) it is one turn, in which every panelist
+ * read the debate so far and wrote one short message, or passed; or, with `closing`, the closing
+ * statements, each panelist's final answer.
  */
 export interface DiscussionTurn {
   /** Seat ids that took part, in the panel's order: those that answered in the stage before. */
   panel: string[]
-  /** Seat id -> its reply: what it makes of the others' answers, then its answer again. */
+  /** Seat id -> its reply: what it makes of the others' answers, then its answer again. In a debate: its message, or its closing statement. */
   agents: Record<string, AgentRun>
+  /** A debate's closing statements: its last stage. */
+  closing?: true
 }
 
 /**
  * Why a discussion stopped before the rounds asked for:
- * - settled: in a round, no panelist changed its answer;
+ * - settled: in a round, no panelist changed its answer; in a debate, in a turn, no panelist had anything to add;
  * - too-few: fewer than two panelists had an answer to discuss;
  * - summarized: you asked for the summary (Summarize now);
  * - stopped: you stopped every agent of the panel (Stop all).
@@ -425,6 +444,7 @@ export interface FollowUp {
   admin: AdminRun | null
   /** Rounds of discussion asked for before the administrator sums up (0 or missing: none). */
   discuss?: number
+  discussStyle?: DiscussStyle
   discussion?: DiscussionTurn[]
   discussionEnd?: DiscussionEnd
   /** An agent asked the follow-up through agent access (#124). Missing: it was asked in the window. */
@@ -437,7 +457,7 @@ export interface FollowUp {
  */
 export type Round = Pick<
   Run,
-  'question' | 'panel' | 'agents' | 'adminAgent' | 'adminModel' | 'adminEffort' | 'admin' | 'discuss' | 'discussion' | 'discussionEnd'
+  'question' | 'panel' | 'agents' | 'adminAgent' | 'adminModel' | 'adminEffort' | 'admin' | 'discuss' | 'discussStyle' | 'discussion' | 'discussionEnd'
 >
 
 /**
@@ -445,6 +465,12 @@ export type Round = Pick<
  * gives the seats that took part and their answers.
  */
 export type Stage = Pick<Round, 'panel' | 'agents'>
+
+/**
+ * What a stage of a round holds: the opening answers, a round of discussion (every panelist's answer
+ * again), a turn of a debate (short messages) or a debate's closing statements (#146).
+ */
+export type StageKind = 'opening' | 'round' | 'turn' | 'closing'
 
 /**
  * The machine the app runs on, as the main process reads it (#143). The sidebar's foot shows it as a
@@ -519,6 +545,8 @@ export interface StartRunInput {
   files?: string[]
   /** Rounds of discussion before the administrator sums up (0 or missing: none). */
   discuss?: number
+  /** How they discuss it (missing: in rounds). */
+  discussStyle?: DiscussStyle
   /** Started by an agent through agent access: other panels' terminals stay open. Missing: from the window. */
   startedBy?: 'agent'
 }
@@ -530,6 +558,8 @@ export interface FollowUpInput {
   hearing: Hearing
   /** Rounds of discussion before the administrator sums up (0 or missing: none). */
   discuss?: number
+  /** How they discuss it (missing: in rounds). */
+  discussStyle?: DiscussStyle
   /** Asked by an agent through agent access: other panels' terminals stay open. Missing: from the window. */
   startedBy?: 'agent'
 }
@@ -784,6 +814,7 @@ export function roundView(run: Run, round: number): Run {
     adminEffort: followUp.adminEffort,
     admin: followUp.admin,
     discuss: followUp.discuss,
+    discussStyle: followUp.discussStyle,
     discussion: followUp.discussion,
     discussionEnd: followUp.discussionEnd,
     // A follow-up's answers are not saved as reports.
@@ -816,13 +847,28 @@ export function hasAnswer(agent: AgentRun | null | undefined): agent is AgentRun
   return !!agent && agent.status === 'done' && !!agent.text.trim()
 }
 
+/** What stage `turn` of a round holds (0: its opening answers). */
+export function stageKind(round: Pick<Round, 'discussStyle' | 'discussion'>, turn: number): StageKind {
+  if (turn === 0) return 'opening'
+  if (round.discussStyle !== 'debate') return 'round'
+  return round.discussion?.[turn - 1]?.closing ? 'closing' : 'turn'
+}
+
+/** The rounds of discussion held so far; in a debate, its turns, without the closing statements. */
+export function turnsHeld(round: Pick<Round, 'discussion'>): number {
+  return (round.discussion ?? []).filter((turn) => !turn.closing).length
+}
+
 /**
  * Each seat's final answer in a round: its reply in the last stage it answered in (the opening
- * answers, or a round of the discussion), and that stage. Seats with no answer are left out.
+ * answers, or a round of the discussion), and that stage. In a debate the turns hold messages, not
+ * answers: a seat's final answer is its closing statement, or its opening answer when it gave none.
+ * Seats with no answer are left out.
  */
 export function finalAnswers(round: Round): Map<string, { text: string; turn: number }> {
   const answers = new Map<string, { text: string; turn: number }>()
   stagesOf(round).forEach((stage, turn) => {
+    if (stageKind(round, turn) === 'turn') return
     for (const id of stage.panel) {
       const agent = stage.agents[id]
       if (hasAnswer(agent)) answers.set(id, { text: agent.text, turn })

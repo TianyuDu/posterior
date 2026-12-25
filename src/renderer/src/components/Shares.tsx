@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type CSSProperties } from 'react'
 import { attribute, wholePercents, type Credit } from '../../../shared/attribution'
-import type { AdminReport, Run } from '../../../shared/types'
+import { turnsHeld, type AdminReport, type Run } from '../../../shared/types'
 import { deanonymize } from '../lib'
 import { matrixColumns, type Column } from './Matrix'
 
@@ -25,7 +25,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 const some = (n: number) => (n === 0 ? 'none' : String(n))
 
 /** One model's share in words: for its row's tooltip, and for a screen reader. */
-function describe(column: Column, credit: Credit, whole: number, points: number, discussed: boolean): string {
+function describe(column: Column, credit: Credit, whole: number, points: number, discussed: boolean, talk: string): string {
   const parts = [
     `${column.info.full}: ${shown(credit.share, whole)} of the consensus.`,
     credit.raised === 0
@@ -33,7 +33,7 @@ function describe(column: Column, credit: Credit, whole: number, points: number,
       : `It raised ${credit.raised} of the ${points} points${credit.only ? `, ${credit.only} of them alone` : ''}.`
   ]
   if (credit.only) parts.push(`Without it the consensus would lose ${percent(credit.alone)}: the points only it raised.`)
-  if (discussed) parts.push(`In the discussion, others took up ${some(credit.taken)} of its points, and it took up ${some(credit.tookUp)} of theirs.`)
+  if (discussed) parts.push(`In the ${talk}, others took up ${some(credit.taken)} of its points, and it took up ${some(credit.tookUp)} of theirs.`)
   return parts.join(' ')
 }
 
@@ -95,6 +95,11 @@ export function Shares({ report, run, panelists }: Props) {
 
   const points = report.points
   const discussed = points.some((p) => p.held_by !== undefined)
+  // How the panel talked the answers over (#146), and where a point first came up in it.
+  const debate = run.discussStyle === 'debate'
+  const talk = debate ? 'debate' : 'discussion'
+  const firstIn = (stage: number) =>
+    !debate ? `first in round ${stage} of the discussion` : stage > turnsHeld(run) ? 'first in the closing statements' : `first in turn ${stage} of the debate`
   // Largest first; a tie keeps the panel's order.
   const sorted = columns
     .map((column) => ({ column, credit: result.credits.find((c) => c.panelist === column.label)! }))
@@ -130,10 +135,10 @@ export function Shares({ report, run, panelists }: Props) {
               </th>
               {discussed && (
                 <>
-                  <th className="num" title="Its points that another model took up in the discussion">
+                  <th className="num" title={`Its points that another model took up in the ${talk}`}>
                     Taken up by others
                   </th>
-                  <th className="num" title="Points it took up in the discussion, raised by another model">
+                  <th className="num" title={`Points it took up in the ${talk}, raised by another model`}>
                     Took up from others
                   </th>
                 </>
@@ -169,7 +174,7 @@ export function Shares({ report, run, panelists }: Props) {
       ) : (
         <div className="share-chart" role="list" aria-label="Each model's share of the consensus, largest first">
           {rows.map(({ column, credit, whole }) => {
-            const text = describe(column, credit, whole, points.length, discussed)
+            const text = describe(column, credit, whole, points.length, discussed, talk)
             return (
               <div key={column.label} className="share-row" role="listitem" tabIndex={0} title={text} aria-label={text}>
                 <span className="share-name">
@@ -190,7 +195,7 @@ export function Shares({ report, run, panelists }: Props) {
 
       <p className="consensus-foot">
         Each point of the consensus counts by how much the answer rests on it, shared equally among the models that raised it
-        {discussed ? ' first, not those that took it up in the discussion' : ''}. That is each model&apos;s Shapley value: what it
+        {discussed ? ` first, not those that took it up in the ${talk}` : ''}. That is each model&apos;s Shapley value: what it
         adds to the consensus, averaged over every order in which the models could have joined. The administrator traced and
         weighed the points; the app did the arithmetic.
         {result.untraced > 0 && ` ${percent(result.untraced)} of the weight is in points it traced to no model.`}
@@ -226,7 +231,7 @@ export function Shares({ report, run, panelists }: Props) {
                     ) : (
                       'Traced to no model'
                     )}
-                    {discussed && !!point.round && <span className="share-point-note">first in round {point.round} of the discussion</span>}
+                    {discussed && !!point.round && <span className="share-point-note">{firstIn(point.round)}</span>}
                     {takers.length > 0 && (
                       <span className="share-point-note">
                         taken up by <Names labels={takers} columns={columns} />

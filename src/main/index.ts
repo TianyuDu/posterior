@@ -46,6 +46,7 @@ import { backfillUsage } from './transcripts'
 import { isNewer, latestVersion, updateHint } from './updates'
 import {
   assertDiscuss,
+  assertDiscussStyle,
   assertFolder,
   assertFollowUp,
   assertRound,
@@ -117,6 +118,7 @@ function defaultSettings(): Settings {
     developerMode: false,
     quickTest: false,
     discussRounds: 0,
+    discussStyle: 'rounds',
     agentAccess: false,
     agentDailyLimit: DEFAULT_AGENT_DAILY_LIMIT
   }
@@ -154,6 +156,7 @@ function sanitizeSettings(input: Partial<Settings> | null | undefined): Settings
     developerMode: allEffort === 'low',
     quickTest: input.quickTest === true,
     discussRounds: assertDiscuss(input.discussRounds),
+    discussStyle: assertDiscussStyle(input.discussStyle),
     agentAccess: typeof input.agentAccess === 'boolean' ? input.agentAccess : base.agentAccess,
     agentDailyLimit: Number.isFinite(Number(input.agentDailyLimit))
       ? Math.min(100, Math.max(1, Math.round(Number(input.agentDailyLimit))))
@@ -622,7 +625,8 @@ function registerIpc(): void {
       reports: !!input?.reports,
       // Checked again where the panel starts (describeFiles), just before they are copied.
       files: Array.isArray(input?.files) ? input.files : undefined,
-      discuss: assertDiscuss(input?.discuss)
+      discuss: assertDiscuss(input?.discuss),
+      discussStyle: assertDiscussStyle(input?.discussStyle)
     })
   )
   ipcMain.handle('run:follow-up', (_e, runId: unknown, input: unknown) =>

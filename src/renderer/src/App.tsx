@@ -214,7 +214,7 @@ export default function App() {
                   <button
                     className="btn ghost small stop-all"
                     onClick={() => void api.stopRun(run.id).catch((err) => setError(errorMessage(err)))}
-                    title="Stop every agent of this panel that is still at work, in any round of discussion, and the administrator. Nothing new starts, not even the summary; the answers given so far are kept, and Run again on the administrator can still sum them up."
+                    title="Stop every agent of this panel that is still at work, in any round of discussion or turn of a debate, and the administrator. Nothing new starts, not even the summary; the answers given so far are kept, and Run again on the administrator can still sum them up."
                   >
                     <CircleStop size={13} /> Stop all
                   </button>

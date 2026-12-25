@@ -1,7 +1,7 @@
 import { modelName } from './answers'
 import { attribute, wholePercents } from './attribution'
 import { consensusLevel } from './consensus'
-import { discussionEndNote, roundsOfDiscussion } from './discussion'
+import { discussionAsked, roundEndNote } from './discussion'
 import { pooledFormat, poolQuantity } from './estimates'
 import { formatTokens, formatUsd, totalUsage } from './usage'
 import {
@@ -11,6 +11,7 @@ import {
   roundStatus,
   roundView,
   runStatus,
+  stageKind,
   stagesOf,
   type AgentRun,
   type ModelUsage,
@@ -155,7 +156,14 @@ function roundMarkdown(run: Run, round: number, options: DigestOptions, now: num
   if (status === 'running') {
     out.push(`${sub} Progress`)
     stages.forEach((stage, turn) => {
-      if (stages.length > 1) out.push(turn === 0 ? '- Opening answers:' : `- Discussion, round ${turn} of ${Math.max(turn, r.discuss ?? 0)}:`)
+      const asked = Math.max(turn, r.discuss ?? 0)
+      const title = {
+        opening: 'Opening answers',
+        round: `Discussion, round ${turn} of ${asked}`,
+        turn: `Debate, turn ${turn} of up to ${asked}`,
+        closing: 'Debate, closing statements'
+      }[stageKind(r, turn)]
+      if (stages.length > 1) out.push(`- ${title}:`)
       const indent = stages.length > 1 ? '  ' : ''
       for (const id of stage.panel) out.push(`${indent}- ${names.get(id) ?? id}: ${agentState(stage.agents[id], now)}`)
     })
@@ -236,7 +244,8 @@ function roundMarkdown(run: Run, round: number, options: DigestOptions, now: num
       for (const id of r.panel) {
         const answer = final.get(id)
         if (!answer) continue
-        out.push('', `${sub}# ${names.get(id) ?? id}${answer.turn > 0 ? ` (after round ${answer.turn} of the discussion)` : ''}`, '', nested(answer.text.trim(), level + 1))
+        const after = answer.turn === 0 ? '' : stageKind(r, answer.turn) === 'closing' ? ' (its closing statement, after the debate)' : ` (after round ${answer.turn} of the discussion)`
+        out.push('', `${sub}# ${names.get(id) ?? id}${after}`, '', nested(answer.text.trim(), level + 1))
       }
       out.push('')
     }
@@ -255,7 +264,7 @@ export function runDigest(run: Run, options: DigestOptions = {}): string {
     run.mode === 'terminal' ? 'in terminals' : 'in the background',
     `${run.panel.length} panelist${run.panel.length === 1 ? '' : 's'}`,
     run.research ? 'with web search' : null,
-    run.discuss ? `up to ${roundsOfDiscussion(run.discuss)}` : null,
+    discussionAsked(run) || null,
     quickFact(run)
   ].filter(Boolean)
   const labels = Object.entries(run.labels)
@@ -271,7 +280,8 @@ export function runDigest(run: Run, options: DigestOptions = {}): string {
   if (run.folder) out.push(`**Folder the panelists read:** ${run.folder}`)
   out.push('')
   out.push(...roundMarkdown(run, 0, options, now))
-  if (run.discussionEnd) out.push(discussionEndNote(run.discussionEnd, run.discussion?.length ?? 0), '')
+  const ended = roundEndNote(run)
+  if (ended) out.push(ended, '')
 
   run.followUps?.forEach((followUp, i) => {
     const round = i + 1
@@ -282,7 +292,8 @@ export function runDigest(run: Run, options: DigestOptions = {}): string {
     )
     out.push(`**Asked:** ${localTime(followUp.askedAt)}`, '')
     out.push(...roundMarkdown(run, round, options, now))
-    if (followUp.discussionEnd) out.push(discussionEndNote(followUp.discussionEnd, followUp.discussion?.length ?? 0), '')
+    const followUpEnded = roundEndNote(roundView(run, round))
+    if (followUpEnded) out.push(followUpEnded, '')
   })
 
   const usage = usageLine(run)

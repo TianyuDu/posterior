@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { adminPrompt, adminSchema, answersAtLength, discussionPrompt, followUpPrompt, normalizeReport, panelistPrompt } from '../src/main/prompts'
+import {
+  adminPrompt,
+  adminSchema,
+  answersAtLength,
+  closingPrompt,
+  debatePrompt,
+  debateTalk,
+  discussionPrompt,
+  followUpPrompt,
+  normalizeReport,
+  panelistPrompt
+} from '../src/main/prompts'
 import { CONSENSUS_LEVELS } from '../src/shared/consensus'
 import { labels } from './helpers'
 
@@ -194,5 +205,141 @@ describe('prompts', () => {
     assert.match(cut.note, /cut short/)
     assert.ok(cut.texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0) <= 1000)
     for (const text of cut.texts) assert.ok(text.endsWith('(The rest is left out for length.)'))
+  })
+})
+
+describe('the prompts of a debate (#146)', () => {
+  const question = 'Should a company of 40 people that works remotely require two office days a week?'
+  const plain = { research: false, askForRanking: true }
+  const openings = [
+    { label: 'A', own: false, text: 'OPENING A: require them.' },
+    { label: 'B', own: true, text: 'OPENING B: do not.' },
+    { label: 'C', own: false, text: 'OPENING C: one day.' }
+  ]
+  const talk = [
+    [
+      { label: 'A', text: '@Panelist B: MESSAGE A1 on attrition.' },
+      { label: 'B', own: true, text: '@Panelist A: MESSAGE B1 on commutes.' },
+      { label: 'C', text: 'Nothing to add.' }
+    ]
+  ]
+
+  test('each prompt differs per panelist, per turn and from the closing statement within the 160 characters the readers compare', () => {
+    const starts = new Set<string>()
+    const panel = labels(6)
+    for (const label of panel) {
+      for (let turn = 1; turn <= 12; turn++) starts.add(debatePrompt(question.repeat(5), label, turn, 12, openings, [], plain).slice(0, 160))
+      starts.add(closingPrompt(question.repeat(5), label, openings, talk, plain).slice(0, 160))
+      starts.add(discussionPrompt(question.repeat(5), label, 1, 12, openings, plain).slice(0, 160))
+    }
+    assert.equal(starts.size, 6 * 14)
+  })
+
+  test('the first turn raises points; nobody has been addressed yet', () => {
+    const prompt = debatePrompt(question, 'B', 1, 4, openings, [], plain)
+    assert.ok(prompt.startsWith('Panel debate, turn 1 of at most 4. You are Panelist B. The question: Should a company'))
+    assert.ok(prompt.includes('<answer from="Panelist B, you">\nOPENING B: do not.\n</answer>'))
+    assert.ok(prompt.includes('<answer from="Panelist A">\nOPENING A: require them.\n</answer>'))
+    assert.ok(!prompt.includes('<debate>'))
+    assert.ok(!prompt.includes('First answer every point addressed to you'))
+    assert.ok(prompt.includes('If you have no point to raise, reply with the single line "Nothing to add."'))
+    // The example names another panelist, never the reader.
+    assert.ok(prompt.includes('"@Panelist A:"'))
+  })
+
+  test('a later turn answers what was addressed to it first, and reads the whole debate', () => {
+    const prompt = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
+    assert.ok(prompt.includes('- First answer every point addressed to you in the last turn'))
+    assert.ok(prompt.includes('<turn number="1">\n<message from="Panelist A">\n@Panelist B: MESSAGE A1 on attrition.\n</message>'))
+    assert.ok(prompt.includes('<message from="Panelist B, you">'))
+    assert.ok(prompt.includes('<message from="Panelist C">\nNothing to add.\n</message>'))
+    assert.ok(prompt.includes('how many do, is not a reason'))
+    assert.ok(prompt.includes('If no point addressed to you is unanswered and you have no new point to raise'))
+  })
+
+  test('a message is not an answer: no ranking, no table of numbers, and no answering again', () => {
+    const prompt = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
+    assert.ok(prompt.includes('Do not answer the question again'))
+    assert.ok(!prompt.includes('numbered list'))
+    assert.ok(!prompt.includes('a low, a most likely and a high value'))
+    assert.ok(prompt.includes('Do not use tools, browse, or run commands.'))
+    assert.ok(!prompt.includes('check it and say what you found'))
+    assert.ok(debatePrompt(question, 'B', 2, 4, openings, talk, { research: true, askForRanking: true }).includes('check it and say what you found'))
+  })
+
+  test('the closing statement: reasons first, the final answer last and at the length of the opening one', () => {
+    const prompt = closingPrompt(question, 'B', openings, talk, { ...plain, keep: 'between about 450 and 600 words' })
+    assert.ok(prompt.startsWith('Panel debate, closing statement. You are Panelist B. The question: Should a company'))
+    const order = ['## What changed', '## Still disputed', '## Final answer', 'Changed my answer: yes'].map((part) => prompt.indexOf(part))
+    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), String(order))
+    assert.ok(prompt.includes('as long as your opening answer was: between about 450 and 600 words'))
+    assert.ok(prompt.includes('debated this question for 1 turn;'))
+    assert.ok(prompt.includes('none sees another'))
+    assert.ok(prompt.includes('MESSAGE A1 on attrition.') && prompt.includes('OPENING C: one day.'))
+    // It is an answer, so it is asked for as one.
+    assert.ok(prompt.includes('numbered list') && prompt.includes('a low, a most likely and a high value'))
+  })
+
+  test('a long debate leaves out its oldest turns, never the last two', () => {
+    const turns = Array.from({ length: 6 }, (_, i) => [{ label: 'A', text: `TURN ${i + 1} ${'x'.repeat(900)}` }])
+    assert.ok(debateTalk(turns).includes('TURN 1 ') && !debateTalk(turns).includes('left out'))
+    const fitted = debateTalk(turns, 3200)
+    assert.ok(fitted.includes('(Turns 1 to 3 are left out for length.)'), fitted.slice(0, 80))
+    assert.ok(!fitted.includes('TURN 3 ') && fitted.includes('TURN 4 ') && fitted.includes('TURN 6 '))
+    const tight = debateTalk(turns, 10)
+    assert.ok(tight.includes('(Turns 1 to 4 are left out for length.)') && tight.includes('TURN 5 ') && tight.includes('TURN 6 '))
+    assert.equal(debateTalk([]), '')
+  })
+
+  test('the administrator reads the turns, who passed and the closing statements, and where the final answers are', () => {
+    const answers = openings.map(({ label, text }) => ({ label, text }))
+    const prompt = adminPrompt(question, answers, undefined, {
+      style: 'debate',
+      rounds: 4,
+      end: 'settled',
+      turns: [talk[0].map(({ label, text }) => ({ label, text })), [{ label: 'A', text: 'Nothing to add.' }, { label: 'B', text: 'Nothing to add.' }]],
+      closing: [{ label: 'A', text: '## Final answer\nCLOSING A' }, { label: 'B', text: '## Final answer\nCLOSING B' }]
+    })
+    assert.ok(prompt.includes('Then the panel debated the answers for 2 turns'))
+    assert.ok(prompt.includes('It ended after turn 2 of at most 4, because no panelist had anything more to add.'))
+    assert.ok(prompt.includes('## Debate, turn 1') && prompt.includes('### Panelist A\n\n@Panelist B: MESSAGE A1 on attrition.'))
+    assert.ok(prompt.includes('(Panelist C had nothing to add in this turn.)'))
+    assert.ok(prompt.includes('(Panelist A, Panelist B had nothing to add in this turn.)') && prompt.includes('(Panelist C wrote nothing in this turn.)'))
+    assert.ok(prompt.includes('## Closing statements') && prompt.includes('### Panelist B\n\n## Final answer\nCLOSING B'))
+    assert.ok(prompt.includes('(Panelist C gave no closing statement.)'))
+    assert.ok(prompt.includes('is under "Final answer" in its closing statement. A panelist that gave no closing statement keeps its opening answer, without what it plainly conceded in the debate.'))
+    assert.ok(prompt.includes('1 for the first turn of the debate') && prompt.includes('which disagreements still stand after it'))
+    assert.ok(!prompt.includes('round of discussion') && !prompt.includes('Revised answer'))
+  })
+
+  test('a debate cut short before its closing statements says so', () => {
+    const answers = openings.map(({ label, text }) => ({ label, text }))
+    const prompt = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 4, end: 'summarized', turns: [talk[0].map(({ label, text }) => ({ label, text }))] })
+    assert.ok(prompt.includes('It was cut short in turn 1, when the user asked for your summary'))
+    assert.ok(prompt.includes('No closing statements were given.') && !prompt.includes('## Closing statements'))
+    assert.ok(prompt.includes("No panelist gave a closing statement, so each panelist's final answer is its opening answer, without what it plainly conceded in the debate."))
+  })
+
+  test('closing statements asked for and cut short before any was given: the turns were whole, and no statement is listed', () => {
+    const answers = openings.map(({ label, text }) => ({ label, text }))
+    const turns = [talk[0].map(({ label, text }) => ({ label, text }))]
+    const stopped = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 1, end: 'stopped', turns, closing: [] })
+    assert.ok(stopped.includes('The panelists were then asked for their closing statements, but the user stopped every panelist before any was given.'))
+    // The turn itself was not cut short, so the prompt must not say it was.
+    assert.ok(!stopped.includes('It was cut short in turn') && !stopped.includes('## Closing statements') && !stopped.includes('gave no closing statement.)'))
+    assert.ok(stopped.includes("No panelist gave a closing statement, so each panelist's final answer is its opening answer"))
+    const summarized = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 1, end: 'summarized', turns, closing: [] })
+    assert.ok(summarized.includes('but the user asked for your summary before any was given.'))
+    // Every panelist failed to give one, with no one stopping them.
+    const failed = adminPrompt(question, answers, undefined, { style: 'debate', rounds: 1, turns, closing: [] })
+    assert.ok(failed.includes('The panelists were then asked for their closing statements, but none gave one.'))
+  })
+
+  test('a discussion in rounds reads as it did', () => {
+    const answers = openings.map(({ label, text }) => ({ label, text }))
+    const prompt = adminPrompt(question, answers, undefined, { rounds: 2, turns: [[{ label: 'A', text: '## Discussion\nFine.\n\n## Revised answer\nSame.\n\nChanged my answer: no' }]] })
+    assert.ok(prompt.includes('Then the panel discussed the answers for 1 round'))
+    assert.ok(prompt.includes("Each panelist's final answer is the revised answer in its last reply, or its opening answer if it gave no reply."))
+    assert.ok(prompt.includes('1 for the first round of discussion, and so on.') && !prompt.includes('debate'))
   })
 })

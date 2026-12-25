@@ -120,7 +120,8 @@ export function Composer({ agents, settings, draft, draftFiles, onStart, onSetti
         folder: folder || undefined,
         reports,
         files: files.length > 0 ? files.map((f) => f.path) : undefined,
-        discuss: settings.discussRounds
+        discuss: settings.discussRounds,
+        discussStyle: settings.discussStyle
       })
     } catch (err) {
       setError(errorMessage(err))
