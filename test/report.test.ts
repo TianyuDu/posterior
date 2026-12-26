@@ -267,6 +267,33 @@ describe('the prompts of a debate (#146)', () => {
     assert.ok(prompt.includes('Do not number your points: the app numbers them after your letter (B1, B2, …)'))
   })
 
+  test('the panelists argue as people do across a table, and keep the marks the app reads exact (#149)', () => {
+    const first = debatePrompt(question, 'B', 1, 4, openings, none, plain)
+    assert.ok(first.includes('Say it as you would to colleagues across a table. The review gives the debate its form, not its voice:'))
+    assert.ok(first.includes('- Speak to the panelist as "you", in your own voice, and lead with the claim, in short sentences.'))
+    assert.ok(first.includes('- Make each point one the panel can picture or check: a number, a worked case, a comparison, a question the claim cannot answer.'))
+    // Lively is held to the argument and to the confidence a panelist has.
+    assert.ok(first.includes('- Aim at the argument, never at the panelist: no mockery, no flattery, no thanks, and no summary of what was said.'))
+    assert.ok(first.includes('Lively is not louder: claim no more certainty than you have, and cut any line that adds colour without an argument.'))
+    // No point has been put to anyone yet: only a point's mark is named, and nothing is said of replies.
+    assert.ok(first.includes('- The mark that opens a point stays exactly as asked ("@Panelist A:" or "@All:"). What follows it is yours.'))
+    assert.ok(!first.includes('When a point put to you is right') && !first.includes('word for word'))
+    const later = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
+    assert.ok(later.includes('When a point put to you is right, say so as plainly, and be as plain about what you do not know.'))
+    assert.ok(
+      later.includes(
+        '- The marks stay exactly as asked: "@Panelist A:" or "@All:" to open a point, "Re" and the number to open a reply, then the verdict, word for word as given above. What follows them is yours.'
+      )
+    )
+    // It comes after what to write and before the pass line, which stays as it was.
+    const order = ['Write one short message to the panel:', '- Keep it short:', 'Say it as you would', 'If you owe no reply', '<question>'].map((part) => later.indexOf(part))
+    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), String(order))
+    // The closing statement is an answer, read on its own: it is not asked for in that voice.
+    assert.ok(!closingPrompt(question, 'B', openings, talk, plain).includes('across a table'))
+    // Nor is a reply in a discussion in rounds, which answers the question again.
+    assert.ok(!discussionPrompt(question, 'B', 1, 4, openings, plain).includes('across a table'))
+  })
+
   test('a later turn replies to what it owes first, by number and with a verdict, and reads the whole debate', () => {
     const prompt = debatePrompt(question, 'B', 2, 4, openings, talk, plain)
     assert.ok(prompt.includes('- First reply to every point you owe a reply to'))
@@ -381,6 +408,12 @@ describe('the prompts of a debate (#146)', () => {
     })
     assert.ok(prompt.includes('Then the panel debated the answers for 2 turns, as the review of a paper runs'))
     assert.ok(prompt.includes('It ended after turn 2 of at most 4, because no panelist had anything more to add.'))
+    // The panelists argue with some life (#149): the administrator weighs what was shown, not how it was said.
+    assert.ok(
+      prompt.includes(
+        "without seeing the others' closing statements. The panelists were asked to argue plainly and with some life: weigh what an argument shows, never how forcefully it is put. Your job is to collect"
+      )
+    )
     // The points carry their numbers, which the replies cite; the summary is asked to do without them.
     assert.ok(prompt.includes('## Debate, turn 1') && prompt.includes('### Panelist A\n\n[A1] @Panelist B: MESSAGE A1 on attrition.'))
     assert.ok(prompt.includes("The number in brackets before a point is the app's") && prompt.includes('do not cite its number ("A1")'))
@@ -428,5 +461,6 @@ describe('the prompts of a debate (#146)', () => {
     assert.ok(prompt.includes('Then the panel discussed the answers for 1 round'))
     assert.ok(prompt.includes("Each panelist's final answer is the revised answer in its last reply, or its opening answer if it gave no reply."))
     assert.ok(prompt.includes('1 for the first round of discussion, and so on.') && !prompt.includes('debate'))
+    assert.ok(!prompt.includes('how forcefully'))
   })
 })

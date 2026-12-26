@@ -449,6 +449,17 @@ export function debatePrompt(
       ? 'Keep it short: a few sentences a point, and about 200 words at most in all, unless a calculation or a quoted source needs more.'
       : 'Keep it short: a few sentences a reply or a point, and about 250 words at most in all, unless the replies you owe, a calculation or a quoted source need more.'
   ]
+  // How to say it (#149). A review gives the debate its form, and would give it a review's voice too:
+  // stiff, hedged and in the third person. The panelists are asked to argue as people do, and kept to
+  // the marks the app reads, to the argument, and to the confidence they have.
+  const voice = [
+    `Speak to the panelist as "you", in your own voice, and lead with the claim, in short sentences. Say straight out what you think is wrong and where it breaks${first ? ', and' : '. When a point put to you is right, say so as plainly, and'} be as plain about what you do not know.`,
+    'Make each point one the panel can picture or check: a number, a worked case, a comparison, a question the claim cannot answer. A dry remark is welcome where it makes the point faster.',
+    'Aim at the argument, never at the panelist: no mockery, no flattery, no thanks, and no summary of what was said. Lively is not louder: claim no more certainty than you have, and cut any line that adds colour without an argument.',
+    first
+      ? `The mark that opens a point stays exactly as asked ("@Panelist ${example}:" or "@All:"). What follows it is yours.`
+      : `The marks stay exactly as asked: "@Panelist ${example}:" or "@All:" to open a point, "Re" and the number to open a reply, then the verdict, word for word as given above. What follows them is yours.`
+  ]
   return `Panel debate, turn ${turn} of at most ${turns}. You are Panelist ${label}. The question: ${question.trim()}
 
 You are one of ${openings.length} experts on a panel debating this question; the panelists are known by letters only. Each panelist first answered the question on its own, without seeing the others. Below are those opening answers, yours included${first ? '' : ', and then the debate so far'}.${note}
@@ -457,6 +468,9 @@ The debate runs as the review of a paper does. Each panelist is the author of it
 
 Write one short message to the panel:
 ${points.map((point) => `- ${point}`).join('\n')}
+
+Say it as you would to colleagues across a table. The review gives the debate its form, not its voice:
+${voice.map((line) => `- ${line}`).join('\n')}
 
 If ${first ? 'you have no point to raise' : 'you owe no reply, no reply to your points calls for an answer and you have no new point to raise'}, reply with the single line "${PASS_LINE}" and nothing else. The debate ends once every panelist does.
 
@@ -722,7 +736,7 @@ export function adminPrompt(
   const talk = !discussed
     ? ''
     : debate
-      ? ` Then the panel debated the answers for ${held} turn${held === 1 ? '' : 's'}, as the review of a paper runs: in each turn, every panelist wrote one short message at the same time, replying to the points put to its answer and putting its own to the others, without answering the question again.${debateEndSentence(discussion!)}`
+      ? ` Then the panel debated the answers for ${held} turn${held === 1 ? '' : 's'}, as the review of a paper runs: in each turn, every panelist wrote one short message at the same time, replying to the points put to its answer and putting its own to the others, without answering the question again.${debateEndSentence(discussion!)} The panelists were asked to argue plainly and with some life: weigh what an argument shows, never how forcefully it is put.`
       : ` Then the panel discussed the answers for ${held} round${held === 1 ? '' : 's'}: in each round, every panelist read the others' latest answers, replied to them and answered the question again.${discussionEndSentence(discussion!)}`
   const role = meeting
     ? `You are the ADMINISTRATOR of a panel of AI models, and you chair its meeting. The panel has answered the earlier questions below, and you summed up each of those rounds. It has now been asked a follow-up. ${

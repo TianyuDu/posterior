@@ -113,6 +113,65 @@ describe('the parts of a message (#148)', () => {
   })
 })
 
+describe('a lively debate is read like a plain one (#149)', () => {
+  // The panelists are asked to argue as people do across a table. What follows a mark is theirs:
+  // questions, dashes, quotes, a dry remark. The marks, and the verdict as a reply's first words, are
+  // read as before.
+  const LIVELY = [
+    said({
+      A: '@Panelist B: You price the office and forget the flights. Four on-sites for 40 people — what does that come to?\n\n@All: Nobody here has said where the 40 live. Until someone does, are we not all guessing?',
+      B: '@Panelist A: "Culture" is doing a lot of work in your answer. Which decision gets better on a Tuesday in the office?\n\n@Panelist C: One day a week is a commute with no team at the end of it. Who is in on your day?',
+      C: 'Nothing to add — yet.'
+    }),
+    said({
+      A: 'Re B1: Not accepted — and here is why: onboarding. A junior learns by overhearing, and nobody overhears a calendar invite.',
+      B: 'Re A1: Accepted, and it stings: the flights are not in my table. At about 600 a head, that is 96,000 a year.\n\nRe A2: Partly accepted! Twelve of them are in one city; for the rest, yes, we are guessing.',
+      C: "Re B2: Fair enough, you have me there.\n\nRe A2: You're right. I assumed one city and never said so."
+    })
+  ]
+
+  test('the points and the verdicts are read, whatever the voice', () => {
+    const debate = readDebate(LIVELY, PANEL)
+    assert.deepEqual(
+      debate.points.map((point) => [point.id, point.to]),
+      [
+        ['A1', 'B'],
+        ['A2', ALL],
+        ['B1', 'A'],
+        ['B2', 'C']
+      ]
+    )
+    // What a point says is kept as written.
+    assert.equal(debate.points[0].text, 'You price the office and forget the flights. Four on-sites for 40 people — what does that come to?')
+    assert.equal(debate.points[2].text, '"Culture" is doing a lot of work in your answer. Which decision gets better on a Tuesday in the office?')
+    const state = (id: string) => pointState(debate.points.find((point) => point.id === id)!)
+    assert.equal(state('A1'), 'accepted')
+    assert.equal(state('B1'), 'rejected')
+    // Put to all: B gave a verdict and C replied without one, so B's stands, and both replied.
+    assert.equal(state('A2'), 'partly')
+    assert.equal(repliedTo(debate.points[1]), 2)
+    // A pass with a remark is still a pass.
+    assert.equal(passed('Nothing to add — yet.'), true)
+  })
+
+  test('the verdict is the first words of a reply: what comes before it hides it, and the reply is still shown', () => {
+    assert.equal(verdictOf('Not accepted — and here is why: onboarding.'), 'rejected')
+    assert.equal(verdictOf('Accepted, and it stings: the flights are not in my table.'), 'accepted')
+    assert.equal(verdictOf('Partly accepted! Twelve of them are in one city.'), 'partly')
+    assert.equal(withVerdict('Not accepted — and here is why: onboarding.'), '**Not accepted** — and here is why: onboarding.')
+    assert.equal(withVerdict('Accepted, and it stings.'), '**Accepted**, and it stings.')
+    assert.equal(withVerdict('Partly accepted! Twelve of them are in one city.'), '**Partly accepted!** Twelve of them are in one city.')
+    // Said another way, a verdict is not guessed at: a wrong one would mislead more than a missing one.
+    for (const reply of ['Fair enough, you have me there.', "You're right. I assumed one city.", 'No. The flights are in my table.', 'Ouch. Accepted.']) assert.equal(verdictOf(reply), null, reply)
+    // Such a reply is tied to its point all the same, and the point reads as replied to, with no verdict.
+    const debate = readDebate(LIVELY, PANEL)
+    const point = debate.points.find((each) => each.id === 'B2')!
+    assert.equal(pointState(point), 'answered')
+    assert.equal(decidingReply(point)?.text, 'Fair enough, you have me there.')
+    assert.deepEqual(owedBy(debate, 'C'), [])
+  })
+})
+
 describe('a debate read as reviews and rebuttals (#148)', () => {
   const debate = readDebate([REVIEW, REBUTTAL, RESPONSE], PANEL)
   const point = (id: string) => debate.points.find((p) => p.id === id)!
