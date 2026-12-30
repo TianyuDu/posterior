@@ -605,3 +605,7 @@ The owner accepted that a debate runs like an exchange of written rebuttals and 
 ## #149 Livelier panelists in a debate (done, 2026-12-26)
 
 The owner asked to make them more lively ("让他们更生动"), after seeing a debate held as a paper's reviews and rebuttals. Read as the panelists' voice in the debate's messages, which the review form makes dry, not as the graph. A turn's prompt now asks each panelist to argue as a person would across a table (direct, in its own voice, with a number, a case or a comparison behind each point), held to the argument and to the confidence it has, with the marks the app reads kept exact; the administrator weighs what an argument shows, not how it is put. Checked with unit tests and a stand-in CLI; not yet with real models.
+
+## #150 Where this session runs (done, 2026-12-30)
+
+The owner asked whether this session runs in the cloud. Answered: yes, in a cloud container (Linux, 4 cores, 16 GB) with the repository cloned from GitHub, not on the owner's Mac. That is why the work since #142 was checked there in hidden copies with a stand-in CLI, and why nothing was tried with a signed-in CLI or on a Mac. Nothing in the app changed.
