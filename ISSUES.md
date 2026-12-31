@@ -609,3 +609,7 @@ The owner asked to make them more lively ("让他们更生动"), after seeing a 
 ## #150 Where this session runs (done, 2026-12-30)
 
 The owner asked whether this session runs in the cloud. Answered: yes, in a cloud container (Linux, 4 cores, 16 GB) with the repository cloned from GitHub, not on the owner's Mac. That is why the work since #142 was checked there in hidden copies with a stand-in CLI, and why nothing was tried with a signed-in CLI or on a Mac. Nothing in the app changed.
+
+## #151 What the discussion panel is now, with research use in mind (done, 2026-12-31)
+
+The owner asked what the discussion panel currently is, with a view to using it in research. Answered from the code: the protocol of both styles, what the app works out itself (the shares, the pooled estimates), what a run file records, and what a study should know first: the debate has not yet run with a real model, the score and the tracing are one administrator call's judgement, and a run file records neither the app's version nor the prompts sent. Nothing in the app changed.
